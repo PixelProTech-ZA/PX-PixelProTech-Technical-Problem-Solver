@@ -1,0 +1,19 @@
+{
+  "name": "pixel-tech-diagnostic",
+  "version": "1.0.0",
+  "description": "PixelProTech Technical Problem Solver: a structured diagnostic workbench PWA for field technicians.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test engine.test.js caselib.test.js report.test.js sync.test.js worker.test.js",
+    "stamp": "node stamp.js",
+    "check": "node check.js",
+    "verify": "node stamp.js && node --test engine.test.js caselib.test.js report.test.js sync.test.js worker.test.js && node check.js",
+    "deploy": "node stamp.js && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

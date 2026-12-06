@@ -1,0 +1,1027 @@
+{
+  "schemaVersion": 1,
+  "library": {
+    "id": "pixelprotech-diagnostic-library",
+    "version": "2026.12.1",
+    "released": "2026-12-06",
+    "authoredBy": "PixelProTech Solutions (Pty) Ltd",
+    "notes": "Deterministic decision-support rules. Every path is reviewed and versioned; advice is produced only from recorded evidence."
+  },
+  "symptomTags": [
+    { "id": "no-power", "label": "Won't power on / no signs of life", "paths": ["no-power"] },
+    { "id": "black-screen", "label": "Powers on but no display", "paths": ["boot-failure", "no-power"] },
+    { "id": "wont-boot", "label": "Starts but won't reach Windows / boot loop / blue screen", "paths": ["boot-failure"] },
+    { "id": "slow", "label": "Slow, freezing or lagging", "paths": ["slow-computer"] },
+    { "id": "hot-loud", "label": "Hot or very loud fans", "paths": ["slow-computer"] },
+    { "id": "wifi-no-internet", "label": "Connected to Wi-Fi but no internet", "paths": ["wifi-no-internet"] },
+    { "id": "drops", "label": "Connection drops out / unstable", "paths": ["intermittent-connectivity"] },
+    { "id": "printer", "label": "Printer not printing / not found", "paths": ["printer-connection"] },
+    { "id": "win-update", "label": "Windows Update failing or stuck", "paths": ["windows-update"] }
+  ],
+  "paths": [
+    {
+      "id": "no-power",
+      "version": "1.0.0",
+      "title": "Device will not power on",
+      "category": "Hardware",
+      "summary": "Isolates the power source, adapter/PSU, battery residual charge, peripherals and internal faults in a safe order.",
+      "source": { "type": "pixelprotech-authored", "reviewed": "2026-12-06", "basis": "Standard power-isolation sequence: supply, adapter or PSU, battery, peripherals, internal." },
+      "prerequisites": ["Device make/model and its power adapter rating (printed on the label)", "A known-working appliance to test the outlet", "ESD precautions if the device will be opened"],
+      "start": "outlet-live",
+      "checks": [
+        {
+          "id": "outlet-live",
+          "title": "Confirm the outlet or power strip is live",
+          "risk": "safe",
+          "instructions": ["Plug a known-working appliance (lamp or phone charger) into the same wall outlet and the same power strip.", "If a strip or surge protector is used, also test the device directly in a wall outlet."],
+          "expect": "The known-working appliance powers on from the same outlet.",
+          "options": [
+            { "value": "live", "label": "Outlet works with the test appliance", "next": "charger-led" },
+            { "value": "dead", "label": "Outlet / strip is dead", "next": null, "endNote": "Power source fault. Restore supply (breaker, strip or outlet) and retest the device before any other action." }
+          ]
+        },
+        {
+          "id": "charger-led",
+          "title": "Check the AC adapter / PSU indicator",
+          "risk": "safe",
+          "instructions": ["Laptop: look for an LED on the adapter brick or at the charge port on the laptop.", "Desktop: confirm the PSU rear switch is on (I) and look for the motherboard standby LED if visible."],
+          "expect": "Adapter or standby LED is lit when connected to a live outlet.",
+          "options": [
+            { "value": "led-on", "label": "Indicator is lit", "next": "power-button-response" },
+            { "value": "led-off", "label": "Indicator is off", "next": "swap-adapter" },
+            { "value": "no-indicator", "label": "No indicator exists on this model", "next": "swap-adapter" }
+          ]
+        },
+        {
+          "id": "swap-adapter",
+          "title": "Try a known-good, compatible adapter or mains cable",
+          "risk": "caution",
+          "instructions": ["Laptop: use an adapter with the same output voltage, connector and polarity, and equal or higher wattage, as printed on the device label.", "Desktop: swap the mains (IEC) cable first; then test with a known-good PSU only if the device is opened.", "Connect only the adapter, with no battery or peripherals if removable."],
+          "warnings": ["A mismatched adapter can permanently damage the device. Match voltage, connector and polarity exactly."],
+          "confirm": ["I have matched the replacement adapter's voltage, polarity and connector to the device label."],
+          "expect": "Device powers on or begins charging with the known-good adapter.",
+          "options": [
+            { "value": "powers-on", "label": "Device powers on with the known-good adapter", "next": null, "endNote": "Original adapter or cable is the likely fault. Retest the original against a multimeter or replace it." },
+            { "value": "still-dead", "label": "No change with known-good adapter", "next": "power-button-response" },
+            { "value": "no-spare", "label": "No compatible spare available", "next": "power-button-response" }
+          ]
+        },
+        {
+          "id": "power-button-response",
+          "title": "Press the power button and observe",
+          "risk": "safe",
+          "instructions": ["With AC connected, press and release the power button once.", "Note: any LED, fan spin, beep, backlight flash or screen image, and how long it lasts."],
+          "expect": "Fans spin, LEDs light and a display image appears within seconds.",
+          "options": [
+            { "value": "nothing", "label": "No lights, fans or sounds", "next": "power-drain" },
+            { "value": "briefly-then-off", "label": "Starts briefly, then shuts off", "next": "disconnect-peripherals" },
+            { "value": "lights-no-display", "label": "Lights or fans, but no display", "next": null, "suggestPath": "boot-failure", "endNote": "The device is receiving power. Continue with the Boot failure path." }
+          ]
+        },
+        {
+          "id": "power-drain",
+          "title": "Discharge residual power",
+          "risk": "caution",
+          "instructions": ["Disconnect AC and all peripherals.", "If the manual states the battery is user-removable, remove it. Do not open sealed laptops for this step.", "Hold the power button for 30 seconds, then reconnect AC only (no battery) and try to power on."],
+          "warnings": ["Do not open sealed devices or puncture or pry batteries."],
+          "confirm": ["The battery is user-removable per the manual, or I am not removing it."],
+          "expect": "The device powers on after the residual charge is cleared.",
+          "options": [
+            { "value": "recovered", "label": "Powers on after discharge", "next": null, "endNote": "Residual-charge or battery-related lock-up. Check battery health and monitor for recurrence." },
+            { "value": "no-change", "label": "No change", "next": "disconnect-peripherals" }
+          ]
+        },
+        {
+          "id": "disconnect-peripherals",
+          "title": "Disconnect all non-essential devices",
+          "risk": "safe",
+          "instructions": ["Remove USB devices, docks, external drives, memory cards and extra monitors.", "Retry power-on with only the adapter connected."],
+          "expect": "The device powers on with peripherals removed.",
+          "options": [
+            { "value": "powers-on", "label": "Powers on with peripherals removed", "next": null, "endNote": "A peripheral or dock is the likely cause. Reconnect one at a time to find it." },
+            { "value": "still-dead", "label": "No change", "next": "inspect-physical" }
+          ]
+        },
+        {
+          "id": "inspect-physical",
+          "title": "Inspect for physical or liquid damage",
+          "risk": "safe",
+          "instructions": ["Look for a bulging case or keyboard (possible swollen battery), liquid residue, burn marks or smell, a bent or loose DC jack, and corrosion at ports.", "Ask the customer about drops, spills or power surges and record the answer as reported."],
+          "warnings": ["A swollen battery is a fire risk. Stop, do not power the device and isolate it."],
+          "expect": "No signs of damage.",
+          "options": [
+            { "value": "damage-found", "label": "Physical, liquid or battery damage observed", "next": null, "endNote": "Do not power the device. Isolate it, photograph and record the damage, and quote for repair or replacement." },
+            { "value": "none-visible", "label": "No visible damage", "next": "internal-reseat" }
+          ]
+        },
+        {
+          "id": "internal-reseat",
+          "title": "Reseat RAM and internal power connectors (device opened)",
+          "risk": "disruptive",
+          "instructions": ["Power off and disconnect AC and battery. Use ESD precautions.", "Open the device per the service manual; reseat the memory modules and check the main power connector seating.", "Reassemble and retest with the adapter only."],
+          "warnings": ["Opening the device may void warranty and can damage components if ESD or procedure is ignored."],
+          "confirm": ["The customer has approved opening the device.", "Warranty status has been checked and ESD precautions are in place."],
+          "expect": "The device powers on after reseating.",
+          "options": [
+            { "value": "powers-on", "label": "Powers on after reseating", "next": null, "endNote": "A loose memory module or internal connector is the likely cause. Run a memory test before returning the device." },
+            { "value": "still-dead", "label": "Still no power", "next": null, "endNote": "Internal power circuit, PSU or mainboard fault is likely. Test with a known-good PSU if desktop, otherwise escalate for board-level repair." }
+          ]
+        }
+      ],
+      "causes": [
+        { "id": "power-source", "title": "Power source fault (outlet, strip or supply)", "explanation": "The test appliance failed on the same outlet, so the supply is not delivering power.", "actions": ["Test another outlet", "Check breaker and strip fuse"], "signals": [{ "check": "outlet-live", "in": ["dead"], "weight": 5 }, { "check": "outlet-live", "in": ["live"], "weight": -4 }] },
+        { "id": "adapter-psu", "title": "Faulty AC adapter, mains cable or PSU", "explanation": "Indicator is off or a known-good adapter restored power.", "actions": ["Replace adapter or cable", "Test PSU with a known-good unit"], "signals": [{ "check": "charger-led", "in": ["led-off"], "weight": 2 }, { "check": "swap-adapter", "in": ["powers-on"], "weight": 5 }, { "check": "swap-adapter", "in": ["still-dead"], "weight": -3 }] },
+        { "id": "residual-charge", "title": "Battery or residual-charge lock-up", "explanation": "Power returned after discharging residual power.", "actions": ["Check battery health report", "Replace battery if degraded"], "signals": [{ "check": "power-drain", "in": ["recovered"], "weight": 5 }, { "check": "power-button-response", "in": ["nothing"], "weight": 1 }] },
+        { "id": "peripheral-fault", "title": "Faulty peripheral or dock", "explanation": "Device starts with peripherals removed, or starts briefly then shuts off.", "actions": ["Reconnect devices one at a time", "Replace the faulty device"], "signals": [{ "check": "disconnect-peripherals", "in": ["powers-on"], "weight": 5 }, { "check": "power-button-response", "in": ["briefly-then-off"], "weight": 2 }] },
+        { "id": "physical-damage", "title": "Physical or liquid damage", "explanation": "Damage was observed during inspection.", "actions": ["Isolate the device", "Quote for repair or replacement"], "signals": [{ "check": "inspect-physical", "in": ["damage-found"], "weight": 6 }, { "check": "inspect-physical", "in": ["none-visible"], "weight": -2 }] },
+        { "id": "loose-internal", "title": "Loose memory module or internal connector", "explanation": "Power returned after reseating internal components.", "actions": ["Run a memory test", "Check connectors for wear"], "signals": [{ "check": "internal-reseat", "in": ["powers-on"], "weight": 6 }, { "check": "internal-reseat", "in": ["still-dead"], "weight": -3 }] },
+        { "id": "board-fault", "title": "Mainboard or internal power circuit fault", "explanation": "Power does not return after external isolation and internal reseating.", "actions": ["Test with a known-good PSU (desktop)", "Escalate for board-level repair or replacement"], "signals": [{ "check": "internal-reseat", "in": ["still-dead"], "weight": 4 }, { "check": "swap-adapter", "in": ["still-dead"], "weight": 2 }, { "check": "power-drain", "in": ["no-change"], "weight": 2 }, { "check": "disconnect-peripherals", "in": ["still-dead"], "weight": 1 }, { "check": "outlet-live", "in": ["dead"], "weight": -3 }, { "check": "internal-reseat", "in": ["powers-on"], "weight": -4 }] }
+      ]
+    },
+    {
+      "id": "slow-computer",
+      "version": "1.0.0",
+      "title": "Slow computer",
+      "category": "Performance",
+      "summary": "Separates resource exhaustion, storage, background load, heat and malware causes using observable measurements.",
+      "source": { "type": "pixelprotech-authored", "reviewed": "2026-12-06", "basis": "Resource-bottleneck triage using Windows Task Manager, drive health and thermal checks." },
+      "prerequisites": ["Windows sign-in with permission to open Task Manager", "Device plugged into AC power for the tests"],
+      "start": "resources",
+      "checks": [
+        {
+          "id": "resources",
+          "title": "Observe resource use in Task Manager",
+          "risk": "safe",
+          "instructions": ["Press Ctrl+Shift+Esc and open the Performance tab.", "Leave the device idle for two minutes, then use it normally for a few minutes and note which resource is highest."],
+          "expect": "CPU, memory and disk stay well below saturation during normal use.",
+          "options": [
+            { "value": "cpu-high", "label": "CPU stays above about 80%", "next": "top-process" },
+            { "value": "memory-high", "label": "Memory in use above about 85%", "next": "top-process" },
+            { "value": "disk-high", "label": "Disk active time at or near 100%", "next": "drive-type" },
+            { "value": "normal", "label": "All resources normal", "next": "startup-impact" }
+          ]
+        },
+        {
+          "id": "top-process",
+          "title": "Identify the top process",
+          "risk": "safe",
+          "instructions": ["In Task Manager, open Processes and sort by the busiest column.", "Note the top process names and whether they are recognised software."],
+          "expect": "Top processes are recognised applications with expected usage.",
+          "options": [
+            { "value": "background-maintenance", "label": "Windows Update, antivirus scan or indexing", "next": "wait-background" },
+            { "value": "browser-or-app", "label": "Browser or an installed application", "next": "startup-impact" },
+            { "value": "unfamiliar-process", "label": "Unfamiliar or suspicious process", "next": "malware-scan" }
+          ]
+        },
+        {
+          "id": "wait-background",
+          "title": "Allow background maintenance to finish",
+          "risk": "safe",
+          "instructions": ["Leave the device on AC power for 30 to 60 minutes without interruption.", "Recheck Task Manager once the activity stops."],
+          "expect": "Resource use drops after maintenance completes.",
+          "options": [
+            { "value": "cleared", "label": "Performance returned to normal", "next": null, "endNote": "Background maintenance was the cause. Advise the customer to leave the device on during updates." },
+            { "value": "persists", "label": "Still slow after maintenance finished", "next": "drive-type" }
+          ]
+        },
+        {
+          "id": "drive-type",
+          "title": "Identify the system drive type",
+          "risk": "safe",
+          "instructions": ["Task Manager, Performance, Disk shows whether the drive is an SSD or HDD.", "Alternatively check the model number in Device Manager."],
+          "expect": "System drive is an SSD.",
+          "options": [
+            { "value": "hdd", "label": "Mechanical hard disk (HDD)", "next": "free-space" },
+            { "value": "ssd", "label": "Solid-state drive (SSD / NVMe)", "next": "free-space" }
+          ]
+        },
+        {
+          "id": "free-space",
+          "title": "Check free space on the system drive",
+          "risk": "safe",
+          "instructions": ["Open File Explorer, This PC, and read free space on drive C:."],
+          "expect": "More than 15% of the drive is free.",
+          "options": [
+            { "value": "under-10", "label": "Less than 10% free", "next": "smart-status" },
+            { "value": "over-10", "label": "10% or more free", "next": "smart-status" }
+          ]
+        },
+        {
+          "id": "smart-status",
+          "title": "Read the drive health (SMART) status",
+          "risk": "safe",
+          "instructions": ["Use the drive manufacturer's utility or a trusted read-only disk-health tool.", "Record the overall status and any reallocated or pending sector warnings."],
+          "warnings": ["If the status is warning or failing, stop heavy repair work and back up data first."],
+          "expect": "Drive reports healthy with no reallocated or pending sectors.",
+          "options": [
+            { "value": "healthy", "label": "Healthy / good", "next": "startup-impact" },
+            { "value": "warning-or-failing", "label": "Caution, bad or failing", "next": null, "endNote": "Back up the customer's data immediately. Plan drive replacement. Avoid intensive repair operations." },
+            { "value": "unavailable", "label": "Status not readable", "next": "startup-impact" }
+          ]
+        },
+        {
+          "id": "startup-impact",
+          "title": "Count high-impact startup items",
+          "risk": "safe",
+          "instructions": ["Task Manager, Startup apps. Count items with High startup impact that are enabled."],
+          "expect": "Few or no high-impact startup items.",
+          "options": [
+            { "value": "many-high", "label": "Four or more high-impact items", "next": "thermal-check" },
+            { "value": "few-high", "label": "Three or fewer", "next": "thermal-check" }
+          ]
+        },
+        {
+          "id": "thermal-check",
+          "title": "Check for overheating",
+          "risk": "safe",
+          "instructions": ["Note fan noise and chassis heat under normal use.", "If a monitoring tool is available, record CPU temperature at idle and under load.", "Inspect vents for dust (do not blow compressed air into a running fan)."],
+          "expect": "Temperatures stable, fans not constantly at maximum.",
+          "options": [
+            { "value": "overheating", "label": "Hot chassis, maximum fans or high recorded temperature", "next": "malware-scan" },
+            { "value": "normal", "label": "Temperatures and fans normal", "next": "malware-scan" }
+          ]
+        },
+        {
+          "id": "malware-scan",
+          "title": "Run a full scan with the installed security software",
+          "risk": "caution",
+          "instructions": ["Run a full scan with the installed security product (for example Microsoft Defender full scan).", "Record the product, the scan type, and any detections."],
+          "warnings": ["Detected items may be quarantined or removed."],
+          "confirm": ["The customer has been told that detected items may be quarantined."],
+          "expect": "Scan completes with no detections.",
+          "options": [
+            { "value": "threats-found", "label": "Threats or unwanted software detected", "next": null, "endNote": "Record detections, remove them per product guidance, and rescan. Advise on password changes where relevant." },
+            { "value": "clean", "label": "Scan completed with no detections", "next": "ram-capacity" },
+            { "value": "not-run", "label": "Scan could not be run", "next": "ram-capacity" }
+          ]
+        },
+        {
+          "id": "ram-capacity",
+          "title": "Compare installed memory with the customer's usage",
+          "risk": "safe",
+          "instructions": ["Settings, System, About shows installed RAM.", "Compare with the number of browser tabs and applications normally open."],
+          "expect": "Installed memory comfortably covers normal use.",
+          "options": [
+            { "value": "under-spec", "label": "Memory is 4 GB or less, or is regularly exhausted", "next": null, "endNote": "Memory is a bottleneck. Check whether it is upgradeable and quote an upgrade." },
+            { "value": "adequate", "label": "Memory is adequate", "next": null, "endNote": "No single cause established. Review the evidence and consider longer monitoring or an in-place repair after backup." }
+          ]
+        }
+      ],
+      "causes": [
+        { "id": "hdd-bottleneck", "title": "Mechanical hard disk bottleneck", "explanation": "A spinning disk at full active time is a common cause of slow response.", "actions": ["Quote an SSD upgrade", "Clone or reinstall after backup"], "signals": [{ "check": "drive-type", "in": ["hdd"], "weight": 3 }, { "check": "resources", "in": ["disk-high"], "weight": 3 }, { "check": "drive-type", "in": ["ssd"], "weight": -3 }] },
+        { "id": "storage-full", "title": "System drive nearly full", "explanation": "Under 10% free space slows paging, updates and temp files.", "actions": ["Remove unneeded files with the customer's consent", "Use Storage Sense"], "signals": [{ "check": "free-space", "in": ["under-10"], "weight": 4 }, { "check": "free-space", "in": ["over-10"], "weight": -3 }] },
+        { "id": "failing-drive", "title": "Failing storage drive", "explanation": "Drive health reports caution or failure.", "actions": ["Back up immediately", "Replace the drive"], "signals": [{ "check": "smart-status", "in": ["warning-or-failing"], "weight": 6 }, { "check": "smart-status", "in": ["healthy"], "weight": -3 }, { "check": "resources", "in": ["disk-high"], "weight": 1 }] },
+        { "id": "insufficient-ram", "title": "Insufficient memory", "explanation": "Memory use is high or installed capacity is small for the workload.", "actions": ["Quote a memory upgrade if supported", "Reduce startup load"], "signals": [{ "check": "resources", "in": ["memory-high"], "weight": 4 }, { "check": "ram-capacity", "in": ["under-spec"], "weight": 3 }, { "check": "ram-capacity", "in": ["adequate"], "weight": -3 }] },
+        { "id": "malware", "title": "Malware or unwanted software", "explanation": "Detections or unfamiliar high-use processes were recorded.", "actions": ["Remove detections and rescan", "Review browser extensions"], "signals": [{ "check": "malware-scan", "in": ["threats-found"], "weight": 6 }, { "check": "top-process", "in": ["unfamiliar-process"], "weight": 2 }, { "check": "malware-scan", "in": ["clean"], "weight": -3 }] },
+        { "id": "thermal-throttling", "title": "Thermal throttling", "explanation": "Overheating can force the CPU to reduce speed.", "actions": ["Clean vents and fans", "Replace thermal paste if needed"], "signals": [{ "check": "thermal-check", "in": ["overheating"], "weight": 5 }, { "check": "resources", "in": ["cpu-high"], "weight": 1 }, { "check": "thermal-check", "in": ["normal"], "weight": -2 }] },
+        { "id": "background-maintenance", "title": "Background update or scan activity", "explanation": "Performance recovered after maintenance finished.", "actions": ["Leave the device on during updates"], "signals": [{ "check": "wait-background", "in": ["cleared"], "weight": 5 }, { "check": "top-process", "in": ["background-maintenance"], "weight": 3 }, { "check": "wait-background", "in": ["persists"], "weight": -2 }] },
+        { "id": "startup-load", "title": "Too many startup items", "explanation": "Many high-impact items are enabled at start-up.", "actions": ["Disable unneeded startup items with the customer's agreement"], "signals": [{ "check": "startup-impact", "in": ["many-high"], "weight": 4 }, { "check": "startup-impact", "in": ["few-high"], "weight": -2 }] }
+      ]
+    },
+    {
+      "id": "boot-failure",
+      "version": "1.0.0",
+      "title": "Boot failure",
+      "category": "Operating system",
+      "summary": "Separates display, drive, boot configuration, update and memory faults. Data is backed up before any repair that changes the system.",
+      "source": { "type": "pixelprotech-authored", "reviewed": "2026-12-06", "basis": "Boot sequence isolation: power, POST, display, drive detection, recovery environment, external media." },
+      "prerequisites": ["Known-good Windows installation or diagnostic USB", "External drive with free space for a data backup", "Customer's agreement to proceed with any repair"],
+      "start": "power-and-post",
+      "checks": [
+        {
+          "id": "power-and-post",
+          "title": "Power on and observe the start-up",
+          "risk": "safe",
+          "instructions": ["Power on and watch for the manufacturer logo, fan spin, LEDs and beep codes."],
+          "expect": "The manufacturer logo appears, then the operating system starts.",
+          "options": [
+            { "value": "no-signs", "label": "No logo, lights or fans", "next": null, "suggestPath": "no-power", "endNote": "No signs of power. Continue with the Device will not power on path." },
+            { "value": "logo-appears", "label": "Manufacturer logo appears", "next": "error-type" },
+            { "value": "fans-no-display", "label": "Fans or lights but no image", "next": "external-display" }
+          ]
+        },
+        {
+          "id": "external-display",
+          "title": "Test an external display or cable",
+          "risk": "safe",
+          "instructions": ["Connect an external monitor (HDMI, DisplayPort or VGA) with a known-good cable.", "Cycle the display output (Windows+P) or restart with the monitor connected."],
+          "expect": "An image appears on the external display.",
+          "options": [
+            { "value": "image-on-external", "label": "Image appears on the external display", "next": null, "endNote": "The internal display, backlight, cable or display driver is the likely fault. Test with a known-good panel before replacing." },
+            { "value": "still-no-image", "label": "No image on any output", "next": null, "endNote": "No video on any output. Suspect memory seating, graphics hardware or mainboard. Reseat memory (device opened) and test with known-good memory." }
+          ]
+        },
+        {
+          "id": "error-type",
+          "title": "Record the exact start-up symptom",
+          "risk": "safe",
+          "instructions": ["Photograph or write down the exact message or behaviour after the logo.", "For a blue screen, record the stop code text."],
+          "expect": "Windows starts to the sign-in screen.",
+          "options": [
+            { "value": "no-boot-device", "label": "No bootable device / operating system not found", "next": "bios-detects-drive" },
+            { "value": "repair-loop", "label": "Automatic repair or restart loop", "next": "recent-change" },
+            { "value": "blue-screen", "label": "Blue screen with a stop code", "next": "recent-change" },
+            { "value": "hang-spinner", "label": "Hangs on logo or spinner", "next": "recent-change" }
+          ]
+        },
+        {
+          "id": "bios-detects-drive",
+          "title": "Check that the system drive is listed in firmware setup",
+          "risk": "safe",
+          "instructions": ["Enter BIOS/UEFI setup using the key shown at start-up (often F2, F10, F12 or Del).", "Look for the system drive in storage or boot information. Do not change settings yet."],
+          "expect": "The system drive is listed with the correct model.",
+          "options": [
+            { "value": "drive-listed", "label": "Drive is listed", "next": "boot-order" },
+            { "value": "drive-missing", "label": "Drive is not listed", "next": "drive-connection" },
+            { "value": "no-setup-access", "label": "Cannot enter firmware setup", "next": "external-boot-test" }
+          ]
+        },
+        {
+          "id": "boot-order",
+          "title": "Review boot order and boot mode",
+          "risk": "safe",
+          "instructions": ["Record the boot order, boot mode (UEFI or legacy) and Secure Boot status before any change.", "Check that the Windows Boot Manager or the system drive is first."],
+          "expect": "The system drive or Windows Boot Manager is first in the boot order.",
+          "options": [
+            { "value": "wrong-order", "label": "Boot order or mode is wrong", "next": null, "endNote": "Correct the boot order, noting the original value first, and retest." },
+            { "value": "correct", "label": "Boot order and mode look correct", "next": "recent-change" }
+          ]
+        },
+        {
+          "id": "recent-change",
+          "title": "Establish what changed before the failure",
+          "risk": "safe",
+          "instructions": ["Confirm with the customer and the device: interrupted update, power loss or forced shutdown, new hardware or software.", "Record only what is established; mark unknowns as none known."],
+          "expect": "No relevant recent change.",
+          "options": [
+            { "value": "update-interrupted", "label": "Update or install was interrupted", "next": "safe-mode" },
+            { "value": "power-loss", "label": "Power loss or forced shutdown", "next": "safe-mode" },
+            { "value": "hardware-changed", "label": "Hardware recently changed", "next": "safe-mode" },
+            { "value": "none-known", "label": "No recent change known", "next": "safe-mode" }
+          ]
+        },
+        {
+          "id": "safe-mode",
+          "title": "Try the Windows Recovery Environment and Safe Mode",
+          "risk": "caution",
+          "instructions": ["Reach the recovery environment (it normally appears after repeated failed starts, or hold Shift while selecting Restart if Windows loads).", "Choose Troubleshoot, Advanced options, Startup Settings, then Safe Mode.", "Record whether the recovery environment and Safe Mode are reachable."],
+          "warnings": ["Interrupting the boot repeatedly can stress a failing drive."],
+          "confirm": ["The customer has been informed and the risk to data is understood."],
+          "expect": "Safe Mode loads to the desktop.",
+          "options": [
+            { "value": "safe-mode-works", "label": "Safe Mode loads", "next": null, "endNote": "A driver, update or software fault is likely. Uninstall the latest update or driver, or use System Restore, and retest." },
+            { "value": "safe-mode-fails", "label": "Recovery environment loads but Safe Mode fails", "next": "external-boot-test" },
+            { "value": "winre-unavailable", "label": "Recovery environment is unavailable", "next": "external-boot-test" }
+          ]
+        },
+        {
+          "id": "external-boot-test",
+          "title": "Boot from known-good external media",
+          "risk": "caution",
+          "instructions": ["Boot from a known-good Windows installation or diagnostic USB without installing anything.", "Once loaded, check whether the internal drive and its files are visible."],
+          "warnings": ["Do not choose install, reset or format options during this test."],
+          "confirm": ["I will not select any install, reset or format option during this test."],
+          "expect": "External media boots and the internal drive and its files are visible.",
+          "options": [
+            { "value": "boots-sees-drive", "label": "Boots and internal drive is visible", "next": "backup-data" },
+            { "value": "boots-no-internal-drive", "label": "Boots but internal drive is not visible", "next": "drive-connection" },
+            { "value": "cannot-boot-external", "label": "External media will not boot", "next": "ram-test" }
+          ]
+        },
+        {
+          "id": "backup-data",
+          "title": "Back up the customer's data before any repair",
+          "risk": "safe",
+          "instructions": ["Copy the customer's files to an external drive from the external environment.", "Spot-check that important folders opened and copied correctly."],
+          "expect": "Files copy without read errors.",
+          "options": [
+            { "value": "backup-verified", "label": "Backup completed and spot-checked", "next": "startup-repair" },
+            { "value": "backup-not-possible", "label": "Read errors or backup not possible", "next": null, "endNote": "Stop repair attempts. A failing drive is likely. Consider a professional data-recovery service before further work." }
+          ]
+        },
+        {
+          "id": "startup-repair",
+          "title": "Repair the boot configuration",
+          "risk": "disruptive",
+          "instructions": ["From the recovery environment, run Startup Repair.", "If that fails, a qualified technician may rebuild the boot configuration data from the command prompt per Microsoft guidance."],
+          "warnings": ["Changing boot records can make data harder to recover if the drive is failing."],
+          "confirm": ["The customer has approved boot repair.", "A verified backup exists, or the customer accepts the risk of proceeding without one."],
+          "expect": "Windows starts after the repair.",
+          "options": [
+            { "value": "fixed", "label": "Windows starts after repair", "next": null, "endNote": "Boot configuration was corrupted. Verify the system, then run a disk check and install pending updates." },
+            { "value": "not-fixed", "label": "Still will not start", "next": null, "endNote": "Boot repair did not resolve the fault. An in-place repair install or reinstall may be needed, only after backup and with customer approval." }
+          ]
+        },
+        {
+          "id": "ram-test",
+          "title": "Run a memory test",
+          "risk": "caution",
+          "instructions": ["Run a bootable memory test (for example MemTest86 from a USB) or Windows Memory Diagnostic from the recovery environment.", "Allow at least one full pass and record any errors."],
+          "expect": "No memory errors across a full pass.",
+          "options": [
+            { "value": "errors-found", "label": "Memory errors reported", "next": null, "endNote": "Faulty memory is likely. Test modules individually and replace the failing one." },
+            { "value": "no-errors", "label": "No errors in a full pass", "next": null, "endNote": "Memory passed. Consider drive, firmware or mainboard faults and test with other known-good parts." }
+          ],
+          "confirm": ["The customer has been told the test can take hours."]
+        },
+        {
+          "id": "drive-connection",
+          "title": "Inspect and reseat the drive and its connection (device opened)",
+          "risk": "disruptive",
+          "instructions": ["Power off and disconnect AC and battery. Use ESD precautions.", "Open the device per the service manual and reseat the drive and its cable or slot connector.", "Reassemble and check again whether firmware setup lists the drive."],
+          "warnings": ["Opening the device may void warranty."],
+          "confirm": ["The customer has approved opening the device.", "Warranty status has been checked and ESD precautions are in place."],
+          "expect": "The drive is detected after reseating.",
+          "options": [
+            { "value": "detected-after-reseat", "label": "Drive detected after reseating", "next": null, "endNote": "A loose connection was the likely cause. Back up data, then verify drive health." },
+            { "value": "still-missing", "label": "Drive still not detected", "next": null, "endNote": "Test the drive in another machine or enclosure. A failed drive is likely; discuss data recovery before replacement." }
+          ]
+        }
+      ],
+      "causes": [
+        { "id": "drive-failure", "title": "Failed or failing system drive", "explanation": "The drive is missing from firmware, not visible from external media, or could not be read.", "actions": ["Stop repairs", "Attempt backup", "Replace the drive"], "signals": [{ "check": "bios-detects-drive", "in": ["drive-missing"], "weight": 4 }, { "check": "drive-connection", "in": ["still-missing"], "weight": 4 }, { "check": "backup-data", "in": ["backup-not-possible"], "weight": 5 }, { "check": "external-boot-test", "in": ["boots-no-internal-drive"], "weight": 3 }, { "check": "bios-detects-drive", "in": ["drive-listed"], "weight": -2 }, { "check": "drive-connection", "in": ["detected-after-reseat"], "weight": -3 }] },
+        { "id": "loose-drive-connection", "title": "Loose drive connection", "explanation": "The drive was detected again after reseating.", "actions": ["Back up and verify drive health"], "signals": [{ "check": "drive-connection", "in": ["detected-after-reseat"], "weight": 6 }, { "check": "bios-detects-drive", "in": ["drive-missing"], "weight": 1 }] },
+        { "id": "boot-config", "title": "Corrupted boot configuration", "explanation": "The drive is visible and its files can be read, and boot repair restored start-up.", "actions": ["Run boot repair after backup", "Verify system files"], "signals": [{ "check": "startup-repair", "in": ["fixed"], "weight": 6 }, { "check": "bios-detects-drive", "in": ["drive-listed"], "weight": 2 }, { "check": "external-boot-test", "in": ["boots-sees-drive"], "weight": 2 }, { "check": "startup-repair", "in": ["not-fixed"], "weight": -2 }] },
+        { "id": "bad-boot-order", "title": "Incorrect boot order or boot mode", "explanation": "Firmware boot order or mode does not point at the system drive.", "actions": ["Restore the boot order and retest"], "signals": [{ "check": "boot-order", "in": ["wrong-order"], "weight": 6 }, { "check": "boot-order", "in": ["correct"], "weight": -3 }] },
+        { "id": "update-driver-fault", "title": "Faulty update or driver", "explanation": "Safe Mode works or an update was interrupted.", "actions": ["Remove the recent update or driver", "Use System Restore"], "signals": [{ "check": "safe-mode", "in": ["safe-mode-works"], "weight": 5 }, { "check": "recent-change", "in": ["update-interrupted"], "weight": 3 }, { "check": "safe-mode", "in": ["safe-mode-fails"], "weight": -2 }] },
+        { "id": "memory-fault", "title": "Faulty memory", "explanation": "Memory errors were found, or no media will boot.", "actions": ["Test modules individually", "Replace failing memory"], "signals": [{ "check": "ram-test", "in": ["errors-found"], "weight": 6 }, { "check": "external-boot-test", "in": ["cannot-boot-external"], "weight": 2 }, { "check": "ram-test", "in": ["no-errors"], "weight": -3 }] },
+        { "id": "display-fault", "title": "Internal display or cable fault", "explanation": "Image appears on an external display only.", "actions": ["Test with a known-good panel or cable"], "signals": [{ "check": "external-display", "in": ["image-on-external"], "weight": 6 }, { "check": "power-and-post", "in": ["fans-no-display"], "weight": 1 }, { "check": "external-display", "in": ["still-no-image"], "weight": -3 }] },
+        { "id": "firmware-board-fault", "title": "Firmware or mainboard fault", "explanation": "No media boots, memory tested well and no video is found on any output.", "actions": ["Test with known-good parts", "Escalate for board-level repair"], "signals": [{ "check": "external-boot-test", "in": ["cannot-boot-external"], "weight": 2 }, { "check": "ram-test", "in": ["no-errors"], "weight": 2 }, { "check": "external-display", "in": ["still-no-image"], "weight": 3 }, { "check": "bios-detects-drive", "in": ["no-setup-access"], "weight": 2 }, { "check": "ram-test", "in": ["errors-found"], "weight": -3 }] }
+      ]
+    },
+    {
+      "id": "wifi-no-internet",
+      "version": "1.0.0",
+      "title": "Wi-Fi connected but no internet",
+      "category": "Network",
+      "summary": "Works outward from the affected device to the router and the internet provider using recorded ping and address results.",
+      "source": { "type": "pixelprotech-authored", "reviewed": "2026-12-06", "basis": "Layered network troubleshooting: link, address, gateway, internet by IP, name resolution, filtering." },
+      "prerequisites": ["Access to the router's lights and, with permission, its admin page", "A second device and, if possible, an Ethernet cable", "A command prompt on the affected device"],
+      "start": "other-devices",
+      "checks": [
+        {
+          "id": "other-devices",
+          "title": "Do other devices on the same Wi-Fi have internet?",
+          "risk": "safe",
+          "instructions": ["Test two other devices on the same network in a browser.", "Record how many work and how many do not."],
+          "expect": "Other devices reach the internet normally.",
+          "options": [
+            { "value": "this-device-only", "label": "Only this device is affected", "next": "ip-config" },
+            { "value": "all-devices", "label": "All devices are affected", "next": "wired-test" },
+            { "value": "some-devices", "label": "Some devices are affected", "next": "ip-config" }
+          ]
+        },
+        {
+          "id": "wired-test",
+          "title": "Test a wired connection to the router",
+          "risk": "safe",
+          "instructions": ["Connect a computer by Ethernet to a LAN port on the router and test the internet."],
+          "expect": "The wired computer reaches the internet.",
+          "options": [
+            { "value": "wired-works", "label": "Wired connection has internet", "next": null, "endNote": "The internet connection is working. Investigate the router's Wi-Fi radio or settings." },
+            { "value": "wired-fails", "label": "Wired connection has no internet", "next": "router-lights" }
+          ]
+        },
+        {
+          "id": "router-lights",
+          "title": "Inspect modem/router indicator lights",
+          "risk": "safe",
+          "instructions": ["Look at the WAN/Internet, DSL, fibre (ONT) and power lights.", "Record which are off, red, or blinking, and compare to the manual's legend."],
+          "expect": "WAN/Internet indicator shows connected.",
+          "options": [
+            { "value": "wan-light-bad", "label": "WAN/Internet or fibre light off or red", "next": "isp-outage-check" },
+            { "value": "wan-light-ok", "label": "WAN/Internet light shows connected", "next": "router-restart" }
+          ]
+        },
+        {
+          "id": "router-restart",
+          "title": "Power-cycle the router",
+          "risk": "caution",
+          "instructions": ["Switch the router off at the power button or adapter, wait 30 seconds, then switch it on.", "Wait up to five minutes for lights to settle, then retest."],
+          "warnings": ["All users on the network will lose connection briefly. A dynamic public IP address may change."],
+          "confirm": ["Other users of the network have been warned of a brief outage."],
+          "expect": "Internet returns once the router has restarted.",
+          "options": [
+            { "value": "restored", "label": "Internet returned after restart", "next": null, "endNote": "The router had locked up. Note when it happened and check the router's uptime and firmware if it recurs." },
+            { "value": "not-restored", "label": "No change after restart", "next": "isp-outage-check" }
+          ]
+        },
+        {
+          "id": "isp-outage-check",
+          "title": "Check for a provider outage or line fault",
+          "risk": "safe",
+          "instructions": ["From mobile data, check the provider's status page or contact them with the router light status.", "Record what the provider reported and any reference number."],
+          "expect": "No outage reported for the area.",
+          "options": [
+            { "value": "outage-confirmed", "label": "Outage or line fault confirmed", "next": null, "endNote": "Provider-side fault. Record the reference number and wait for restoration or escalate with the provider." },
+            { "value": "no-outage-reported", "label": "No outage reported", "next": null, "endNote": "Check the router's WAN settings and credentials against the provider's, and request a line test from the provider." }
+          ]
+        },
+        {
+          "id": "ip-config",
+          "title": "Read the device's IP configuration",
+          "risk": "safe",
+          "instructions": ["On the affected device, open Command Prompt and run: ipconfig /all", "Record the IPv4 address, default gateway and DNS servers for the Wi-Fi adapter."],
+          "expect": "A normal private address from the router (for example 192.168.x.x) with a default gateway.",
+          "options": [
+            { "value": "valid-address", "label": "Valid address with a gateway", "next": "ping-gateway" },
+            { "value": "apipa", "label": "Address starts with 169.254 (self-assigned)", "next": "dhcp-check" },
+            { "value": "no-address", "label": "No address or adapter disconnected", "next": "adapter-driver" }
+          ]
+        },
+        {
+          "id": "dhcp-check",
+          "title": "Renew the DHCP lease",
+          "risk": "caution",
+          "instructions": ["Run: ipconfig /release then ipconfig /renew.", "Record whether a valid address is obtained. If not, check the router's DHCP server setting and address pool."],
+          "warnings": ["The device will briefly lose its network connection."],
+          "confirm": ["The customer knows the device will briefly lose its network connection."],
+          "expect": "A valid address is assigned by the router.",
+          "options": [
+            { "value": "lease-obtained", "label": "A valid address was obtained", "next": "ping-gateway" },
+            { "value": "lease-fails", "label": "No address obtained", "next": null, "endNote": "The router's DHCP service is not answering. Check that DHCP is enabled, the pool is not exhausted and the router has been restarted." }
+          ]
+        },
+        {
+          "id": "adapter-driver",
+          "title": "Check the Wi-Fi adapter state",
+          "risk": "safe",
+          "instructions": ["Check airplane mode and any hardware Wi-Fi switch.", "In Device Manager, check the network adapter for warning icons.", "Forget and rejoin the network and record the result."],
+          "expect": "The adapter is enabled with no errors and joins the network.",
+          "options": [
+            { "value": "adapter-error", "label": "Adapter missing, disabled or showing an error", "next": null, "endNote": "Reinstall or update the driver from the device maker, then retest." },
+            { "value": "adapter-ok", "label": "Adapter healthy but still no address", "next": null, "endNote": "Test with a USB Wi-Fi adapter or another network, and check the router for MAC filtering." }
+          ]
+        },
+        {
+          "id": "ping-gateway",
+          "title": "Ping the default gateway",
+          "risk": "safe",
+          "instructions": ["Run: ping followed by the default gateway address from ipconfig.", "Record replies, time and any packet loss."],
+          "expect": "Replies with low time and no loss.",
+          "options": [
+            { "value": "gateway-replies", "label": "Gateway replies", "next": "ping-internet-ip" },
+            { "value": "gateway-fails", "label": "Gateway does not reply", "next": null, "endNote": "Local link problem. Check signal strength, AP/client isolation, MAC filtering and that the device is on the right network." }
+          ]
+        },
+        {
+          "id": "ping-internet-ip",
+          "title": "Ping an internet address by IP",
+          "risk": "safe",
+          "instructions": ["Run: ping 1.1.1.1 (or 8.8.8.8). This tests the internet without needing DNS."],
+          "expect": "Replies are received.",
+          "options": [
+            { "value": "ip-replies", "label": "Replies received", "next": "ping-name" },
+            { "value": "ip-fails", "label": "No replies", "next": "router-lights" }
+          ]
+        },
+        {
+          "id": "ping-name",
+          "title": "Resolve a website name",
+          "risk": "safe",
+          "instructions": ["Run: nslookup example.com", "Then run: ping example.com", "Record whether the name resolves and which DNS server answered."],
+          "expect": "The name resolves to an address.",
+          "options": [
+            { "value": "name-resolves", "label": "Name resolves", "next": "proxy-vpn" },
+            { "value": "name-fails", "label": "Name does not resolve", "next": null, "endNote": "DNS fault. Test with another DNS server, flush the cache (ipconfig /flushdns) and check the router's DNS settings." }
+          ]
+        },
+        {
+          "id": "proxy-vpn",
+          "title": "Check for proxy, VPN or filtering software",
+          "risk": "caution",
+          "instructions": ["Settings, Network & Internet, Proxy: record any manual proxy or setup script.", "Check for an active VPN or web-filtering product and test with it disabled temporarily."],
+          "warnings": ["Disabling security or VPN software reduces protection while testing."],
+          "confirm": ["The customer allows security or VPN software to be disabled temporarily."],
+          "expect": "No proxy or VPN is interfering.",
+          "options": [
+            { "value": "proxy-vpn-active", "label": "A proxy, VPN or filter is interfering", "next": null, "endNote": "Correct or remove the proxy or VPN setting, re-enable security software and retest." },
+            { "value": "none-active", "label": "Nothing interfering found", "next": null, "endNote": "Test another browser and check for a captive-portal sign-in page before looking at other causes." }
+          ]
+        }
+      ],
+      "causes": [
+        { "id": "isp-outage", "title": "Provider outage or line fault", "explanation": "Wired devices also fail and the provider reports a fault, or the WAN light is off.", "actions": ["Log the outage reference", "Escalate with the provider"], "signals": [{ "check": "other-devices", "in": ["all-devices"], "weight": 2 }, { "check": "wired-test", "in": ["wired-fails"], "weight": 3 }, { "check": "router-lights", "in": ["wan-light-bad"], "weight": 4 }, { "check": "isp-outage-check", "in": ["outage-confirmed"], "weight": 5 }, { "check": "router-restart", "in": ["restored"], "weight": -3 }] },
+        { "id": "router-hang", "title": "Router lock-up", "explanation": "Internet returned after a restart.", "actions": ["Check router uptime and firmware", "Consider replacement if it recurs"], "signals": [{ "check": "router-restart", "in": ["restored"], "weight": 5 }, { "check": "wired-test", "in": ["wired-fails"], "weight": 1 }, { "check": "isp-outage-check", "in": ["outage-confirmed"], "weight": -3 }] },
+        { "id": "router-wan-config", "title": "Router WAN settings or credentials", "explanation": "WAN light looks fine, no outage is reported, and the internet is still down.", "actions": ["Compare WAN settings with the provider's", "Request a line test"], "signals": [{ "check": "isp-outage-check", "in": ["no-outage-reported"], "weight": 4 }, { "check": "router-lights", "in": ["wan-light-ok"], "weight": 1 }, { "check": "router-restart", "in": ["not-restored"], "weight": 2 }, { "check": "router-restart", "in": ["restored"], "weight": -3 }] },
+        { "id": "router-wifi-fault", "title": "Router Wi-Fi fault", "explanation": "Wired connection works but Wi-Fi devices fail.", "actions": ["Check Wi-Fi settings", "Update firmware"], "signals": [{ "check": "wired-test", "in": ["wired-works"], "weight": 5 }, { "check": "other-devices", "in": ["all-devices"], "weight": 1 }, { "check": "wired-test", "in": ["wired-fails"], "weight": -4 }] },
+        { "id": "dhcp-failure", "title": "DHCP failure", "explanation": "The device cannot obtain an address from the router.", "actions": ["Check the DHCP server setting and pool", "Restart the router"], "signals": [{ "check": "ip-config", "in": ["apipa"], "weight": 4 }, { "check": "dhcp-check", "in": ["lease-fails"], "weight": 4 }, { "check": "dhcp-check", "in": ["lease-obtained"], "weight": 1 }, { "check": "ip-config", "in": ["valid-address"], "weight": -3 }] },
+        { "id": "adapter-driver", "title": "Wi-Fi adapter or driver problem", "explanation": "The adapter is missing, disabled or erroring.", "actions": ["Reinstall the vendor driver", "Test a USB adapter"], "signals": [{ "check": "ip-config", "in": ["no-address"], "weight": 3 }, { "check": "adapter-driver", "in": ["adapter-error"], "weight": 5 }, { "check": "other-devices", "in": ["this-device-only"], "weight": 2 }, { "check": "adapter-driver", "in": ["adapter-ok"], "weight": -2 }] },
+        { "id": "local-link", "title": "Local wireless link problem", "explanation": "The device has an address but cannot reach the gateway.", "actions": ["Check signal strength", "Check client isolation and MAC filtering"], "signals": [{ "check": "ping-gateway", "in": ["gateway-fails"], "weight": 5 }, { "check": "ip-config", "in": ["valid-address"], "weight": 1 }, { "check": "ping-gateway", "in": ["gateway-replies"], "weight": -4 }] },
+        { "id": "upstream-routing", "title": "Upstream connection beyond the router", "explanation": "The gateway replies but internet addresses do not.", "actions": ["Inspect router WAN status", "Contact the provider"], "signals": [{ "check": "ping-internet-ip", "in": ["ip-fails"], "weight": 4 }, { "check": "ping-gateway", "in": ["gateway-replies"], "weight": 2 }, { "check": "ping-internet-ip", "in": ["ip-replies"], "weight": -4 }] },
+        { "id": "dns-fault", "title": "DNS resolution fault", "explanation": "Internet addresses reply but names do not resolve.", "actions": ["Test another DNS server", "Flush the cache", "Check router DNS"], "signals": [{ "check": "ping-name", "in": ["name-fails"], "weight": 6 }, { "check": "ping-internet-ip", "in": ["ip-replies"], "weight": 2 }, { "check": "ping-name", "in": ["name-resolves"], "weight": -4 }] },
+        { "id": "proxy-vpn-filter", "title": "Proxy, VPN or filtering software", "explanation": "Names and addresses work but traffic is intercepted.", "actions": ["Correct the proxy or VPN setting", "Review security software"], "signals": [{ "check": "proxy-vpn", "in": ["proxy-vpn-active"], "weight": 6 }, { "check": "ping-name", "in": ["name-resolves"], "weight": 1 }, { "check": "proxy-vpn", "in": ["none-active"], "weight": -3 }] }
+      ]
+    },
+    {
+      "id": "intermittent-connectivity",
+      "version": "1.0.0",
+      "title": "Intermittent connectivity",
+      "category": "Network",
+      "summary": "Compares wired and wireless behaviour, signal, interference, adapter and router/provider causes to isolate drop-outs.",
+      "source": { "type": "pixelprotech-authored", "reviewed": "2026-12-06", "basis": "Isolation of drop-outs by device scope, medium, signal, interference and loss location." },
+      "prerequisites": ["Time to monitor for at least ten minutes", "An Ethernet cable and a spare cable if possible", "A Wi-Fi analyser app or built-in tools"],
+      "start": "scope",
+      "checks": [
+        {
+          "id": "scope",
+          "title": "Which devices lose connection?",
+          "risk": "safe",
+          "instructions": ["Ask which devices drop and when, and confirm by watching at least two devices at the same time."],
+          "expect": "No device drops.",
+          "options": [
+            { "value": "this-device", "label": "Only one device drops", "next": "wired-comparison" },
+            { "value": "all-devices", "label": "Several or all devices drop", "next": "pattern" }
+          ]
+        },
+        {
+          "id": "wired-comparison",
+          "title": "Does the same device drop on Ethernet?",
+          "risk": "safe",
+          "instructions": ["Connect the affected device with an Ethernet cable and use it for the same period."],
+          "expect": "No drops on Ethernet.",
+          "options": [
+            { "value": "wired-stable", "label": "Wired connection is stable", "next": "signal" },
+            { "value": "wired-also-drops", "label": "Wired connection also drops", "next": "cable-port" }
+          ]
+        },
+        {
+          "id": "signal",
+          "title": "Measure signal where the drops occur",
+          "risk": "safe",
+          "instructions": ["Run: netsh wlan show interfaces and record Signal (%) and Band.", "Or record the signal level in a Wi-Fi analyser at the place and time of the drops."],
+          "expect": "Strong, stable signal at the usual location.",
+          "options": [
+            { "value": "weak-signal", "label": "Weak or fluctuating signal", "next": null, "endNote": "Coverage problem. Move the access point, add an access point or mesh node, or use a wired backhaul." },
+            { "value": "good-signal", "label": "Strong, steady signal", "next": "power-save" }
+          ]
+        },
+        {
+          "id": "power-save",
+          "title": "Check adapter power management",
+          "risk": "caution",
+          "instructions": ["Device Manager, Network adapters, the Wi-Fi adapter, Properties, Power Management.", "Record whether Allow the computer to turn off this device to save power is ticked. Record the original value before changing it."],
+          "confirm": ["I will record the original setting before changing it."],
+          "expect": "Power saving is off for the Wi-Fi adapter.",
+          "options": [
+            { "value": "enabled", "label": "Power saving is enabled", "next": null, "endNote": "Turn off the setting, record the change, and monitor for further drops." },
+            { "value": "disabled", "label": "Power saving is already off", "next": "driver-update" }
+          ]
+        },
+        {
+          "id": "driver-update",
+          "title": "Compare the Wi-Fi driver with the maker's current version",
+          "risk": "safe",
+          "instructions": ["Device Manager, adapter properties, Driver tab: record provider, version and date.", "Compare with the device maker's support page."],
+          "expect": "Driver is the maker's current or recommended version.",
+          "options": [
+            { "value": "outdated-or-generic", "label": "Outdated or generic Microsoft driver", "next": null, "endNote": "Install the maker's driver, record the version, and monitor." },
+            { "value": "current", "label": "Driver is current", "next": null, "endNote": "Try another band (2.4 or 5 GHz), another adapter or another network to isolate the cause." }
+          ]
+        },
+        {
+          "id": "cable-port",
+          "title": "Swap the cable and router/switch port",
+          "risk": "safe",
+          "instructions": ["Replace the Ethernet cable with a known-good one and use a different router or switch port.", "Check the link LEDs for flapping."],
+          "expect": "The connection is stable after the swap.",
+          "options": [
+            { "value": "fixed-by-swap", "label": "Stable after the swap", "next": null, "endNote": "Faulty cable or port. Replace the part and retest." },
+            { "value": "no-change", "label": "Still drops", "next": "gateway-loss" }
+          ]
+        },
+        {
+          "id": "pattern",
+          "title": "Look for a pattern in the drop-outs",
+          "risk": "safe",
+          "instructions": ["Record times of day, appliance use (for example a microwave), weather and router reboots.", "Mark whether drops follow a pattern."],
+          "expect": "Drops are rare and not repeatable.",
+          "options": [
+            { "value": "time-pattern", "label": "Drops follow a time or event pattern", "next": "channel" },
+            { "value": "random", "label": "No pattern seen", "next": "gateway-loss" }
+          ]
+        },
+        {
+          "id": "channel",
+          "title": "Check channel congestion and interference",
+          "risk": "safe",
+          "instructions": ["Use a Wi-Fi analyser to count networks sharing the router's channel and record noise.", "Compare 2.4 GHz and 5 GHz."],
+          "expect": "The router channel is uncongested.",
+          "options": [
+            { "value": "congested", "label": "Crowded channel or interference", "next": null, "endNote": "Change the channel, prefer 5 GHz where range allows, and keep the router away from interference sources." },
+            { "value": "clear", "label": "Channel is clear", "next": "gateway-loss" }
+          ]
+        },
+        {
+          "id": "gateway-loss",
+          "title": "Monitor packet loss to the router and beyond",
+          "risk": "safe",
+          "instructions": ["Using Ethernet, run: ping -t followed by the gateway address in one window, and ping -t 1.1.1.1 in another for at least ten minutes.", "Record loss and time-outs for each, with timestamps."],
+          "expect": "No loss to either target.",
+          "options": [
+            { "value": "loss-at-gateway", "label": "Loss or time-outs reach the router", "next": "router-health" },
+            { "value": "loss-beyond-gateway", "label": "Loss only beyond the router", "next": null, "endNote": "Provider or line fault. Give the provider your timestamps and loss figures." },
+            { "value": "no-loss", "label": "No loss during the window", "next": null, "endNote": "Not reproduced. Extend monitoring and repeat while the problem occurs." }
+          ]
+        },
+        {
+          "id": "router-health",
+          "title": "Check the router's health",
+          "risk": "safe",
+          "instructions": ["Check router uptime, temperature, firmware date, event log and its power adapter."],
+          "expect": "No reboots, normal temperature and current firmware.",
+          "options": [
+            { "value": "fault-indicators", "label": "Reboots, overheating, old firmware or log errors", "next": null, "endNote": "Update firmware, improve ventilation or replace the power adapter. Consider replacing the router if it continues." },
+            { "value": "healthy", "label": "Router looks healthy", "next": null, "endNote": "Test with a spare router if available to rule the router out." }
+          ]
+        }
+      ],
+      "causes": [
+        { "id": "weak-signal", "title": "Weak signal or poor coverage", "explanation": "Signal is weak where drops occur and the wired connection is stable.", "actions": ["Reposition or add an access point"], "signals": [{ "check": "signal", "in": ["weak-signal"], "weight": 6 }, { "check": "wired-comparison", "in": ["wired-stable"], "weight": 2 }, { "check": "signal", "in": ["good-signal"], "weight": -3 }] },
+        { "id": "interference", "title": "Channel congestion or interference", "explanation": "Drops follow a pattern and the channel is crowded.", "actions": ["Change channel or band"], "signals": [{ "check": "channel", "in": ["congested"], "weight": 5 }, { "check": "pattern", "in": ["time-pattern"], "weight": 2 }, { "check": "channel", "in": ["clear"], "weight": -3 }] },
+        { "id": "adapter-power-management", "title": "Adapter power-saving setting", "explanation": "Power management for the Wi-Fi adapter is enabled.", "actions": ["Disable the setting and monitor"], "signals": [{ "check": "power-save", "in": ["enabled"], "weight": 5 }, { "check": "power-save", "in": ["disabled"], "weight": -2 }] },
+        { "id": "adapter-driver", "title": "Outdated or generic Wi-Fi driver", "explanation": "The installed driver is old or generic.", "actions": ["Install the maker's driver"], "signals": [{ "check": "driver-update", "in": ["outdated-or-generic"], "weight": 4 }, { "check": "driver-update", "in": ["current"], "weight": -2 }] },
+        { "id": "cable-port", "title": "Faulty cable or port", "explanation": "Swapping the cable or port restored stability.", "actions": ["Replace the cable or port"], "signals": [{ "check": "cable-port", "in": ["fixed-by-swap"], "weight": 6 }, { "check": "cable-port", "in": ["no-change"], "weight": -3 }] },
+        { "id": "router-fault", "title": "Router fault", "explanation": "Loss reaches the router or the router shows fault indicators.", "actions": ["Update firmware", "Test with a spare router"], "signals": [{ "check": "gateway-loss", "in": ["loss-at-gateway"], "weight": 4 }, { "check": "router-health", "in": ["fault-indicators"], "weight": 5 }, { "check": "router-health", "in": ["healthy"], "weight": -2 }, { "check": "gateway-loss", "in": ["loss-beyond-gateway"], "weight": -3 }] },
+        { "id": "isp-line", "title": "Provider or line fault", "explanation": "Packet loss appears only beyond the router.", "actions": ["Log timestamps for the provider"], "signals": [{ "check": "gateway-loss", "in": ["loss-beyond-gateway"], "weight": 6 }, { "check": "gateway-loss", "in": ["loss-at-gateway"], "weight": -3 }] }
+      ]
+    },
+    {
+      "id": "printer-connection",
+      "version": "1.0.0",
+      "title": "Printer connection problem",
+      "category": "Peripherals",
+      "summary": "Checks printer state, connection type, network address, port, driver and print queue.",
+      "source": { "type": "pixelprotech-authored", "reviewed": "2026-12-06", "basis": "Printer isolation by device state, link, address, port, driver and spooler." },
+      "prerequisites": ["Printer manual or panel code list", "Administrator rights on the computer for driver and spooler checks"],
+      "start": "printer-state",
+      "checks": [
+        {
+          "id": "printer-state",
+          "title": "Check the printer's own status",
+          "risk": "safe",
+          "instructions": ["Check the printer is powered, shows Ready, and has no paper jam, ink or toner alert.", "Record any error code on the display."],
+          "expect": "Printer shows Ready with no alerts.",
+          "options": [
+            { "value": "ready", "label": "Printer is on and ready", "next": "connection-type" },
+            { "value": "error-shown", "label": "Printer shows an error or alert", "next": null, "endNote": "Resolve the printer's own error first, using the manual and the recorded code, then retest." },
+            { "value": "not-powered", "label": "Printer has no power", "next": null, "endNote": "Check the outlet, cable and power switch before any other step." }
+          ]
+        },
+        {
+          "id": "connection-type",
+          "title": "How is the printer connected?",
+          "risk": "safe",
+          "instructions": ["Confirm whether the printer is connected by USB cable, Ethernet or Wi-Fi."],
+          "expect": "Connection type is known.",
+          "options": [
+            { "value": "usb", "label": "USB cable", "next": "usb-check" },
+            { "value": "network", "label": "Ethernet or Wi-Fi", "next": "printer-ip" }
+          ]
+        },
+        {
+          "id": "usb-check",
+          "title": "Try another USB cable and port",
+          "risk": "safe",
+          "instructions": ["Connect directly to the computer (no hub) using a different USB cable and port.", "Check whether the printer appears in Devices or Device Manager."],
+          "expect": "The printer is detected and prints.",
+          "options": [
+            { "value": "works-after-swap", "label": "Detected after changing cable or port", "next": null, "endNote": "Faulty cable or port. Replace the cable." },
+            { "value": "still-not-detected", "label": "Still not detected", "next": "driver-check" }
+          ]
+        },
+        {
+          "id": "printer-ip",
+          "title": "Print the network configuration page",
+          "risk": "safe",
+          "instructions": ["Use the printer menu to print the network configuration page.", "Record the IP address, connection status and Wi-Fi name."],
+          "expect": "The printer reports a valid IP address on the correct network.",
+          "options": [
+            { "value": "valid-ip", "label": "Valid IP address and connected", "next": "ping-printer" },
+            { "value": "no-ip", "label": "No IP address or not connected", "next": null, "endNote": "The printer is not on the network. Rejoin Wi-Fi or check the Ethernet cable and router DHCP." }
+          ]
+        },
+        {
+          "id": "ping-printer",
+          "title": "Ping the printer from the computer",
+          "risk": "safe",
+          "instructions": ["Run: ping followed by the printer's IP address from the configuration page."],
+          "expect": "The printer replies.",
+          "options": [
+            { "value": "replies", "label": "Printer replies", "next": "printer-port" },
+            { "value": "no-reply", "label": "No reply", "next": null, "endNote": "The computer cannot reach the printer. Check both are on the same network, client isolation and the printer's sleep state." }
+          ]
+        },
+        {
+          "id": "printer-port",
+          "title": "Compare the printer port with the printer's current IP",
+          "risk": "safe",
+          "instructions": ["Printers & scanners, the printer, Printer properties, Ports.", "Check that the port's address matches the printer's current IP address."],
+          "expect": "The port address matches the printer's current IP.",
+          "options": [
+            { "value": "ip-matches", "label": "Port matches the printer's IP", "next": "driver-check" },
+            { "value": "ip-mismatch", "label": "Port has an old or different address", "next": null, "endNote": "Update the port to the correct address and reserve the printer's IP in the router so it does not change again." }
+          ]
+        },
+        {
+          "id": "driver-check",
+          "title": "Check the printer driver",
+          "risk": "safe",
+          "instructions": ["Confirm the installed driver matches the exact printer model.", "Check Device Manager and Printers & scanners for warnings."],
+          "expect": "The correct driver is installed with no warnings.",
+          "options": [
+            { "value": "driver-ok", "label": "Correct driver installed", "next": "queue-check" },
+            { "value": "driver-missing-or-wrong", "label": "Missing, generic or wrong driver", "next": null, "endNote": "Install the maker's driver for the exact model, record the version, and test print." }
+          ]
+        },
+        {
+          "id": "queue-check",
+          "title": "Inspect the print queue",
+          "risk": "safe",
+          "instructions": ["Open the printer's queue and record any stuck documents or status messages.", "Check whether the printer is shown as offline or paused."],
+          "expect": "The queue is empty and the printer is online.",
+          "options": [
+            { "value": "stuck-jobs", "label": "Stuck or error jobs in the queue", "next": "restart-spooler" },
+            { "value": "queue-empty", "label": "Queue is empty and printer is online", "next": "test-page" },
+            { "value": "marked-offline", "label": "Printer is shown as offline or paused", "next": null, "endNote": "Clear the offline or paused state in the queue menu and check the connection, then retest." }
+          ]
+        },
+        {
+          "id": "restart-spooler",
+          "title": "Clear the queue and restart the Print Spooler",
+          "risk": "caution",
+          "instructions": ["Run Services (services.msc) and restart Print Spooler, or from an administrator Command Prompt run: net stop spooler then net start spooler.", "Cancel stuck jobs and print a test page."],
+          "warnings": ["Pending print jobs will be cancelled."],
+          "confirm": ["The customer knows pending print jobs will be cancelled."],
+          "expect": "The queue clears and printing resumes.",
+          "options": [
+            { "value": "prints-after", "label": "Printing resumes", "next": null, "endNote": "A stuck print job or spooler fault was the cause. Check which document triggered it." },
+            { "value": "no-change", "label": "No change", "next": "test-page" }
+          ]
+        },
+        {
+          "id": "test-page",
+          "title": "Print a Windows test page",
+          "risk": "safe",
+          "instructions": ["Printer properties, General, Print Test Page.", "Record the result and any message."],
+          "expect": "The test page prints.",
+          "options": [
+            { "value": "prints", "label": "Test page prints", "next": null, "endNote": "Printing works from Windows. Check the application's printer selection and settings." },
+            { "value": "fails", "label": "Test page does not print", "next": null, "endNote": "Printing still fails. Compare the recorded results; consider the printer's hardware or firmware, or a different computer for comparison." }
+          ]
+        }
+      ],
+      "causes": [
+        { "id": "printer-hardware", "title": "Printer error or power fault", "explanation": "The printer reports an error or has no power.", "actions": ["Resolve the panel error", "Check power"], "signals": [{ "check": "printer-state", "in": ["error-shown", "not-powered"], "weight": 5 }, { "check": "printer-state", "in": ["ready"], "weight": -3 }] },
+        { "id": "usb-cable-port", "title": "Faulty USB cable or port", "explanation": "The printer was detected after changing cable or port.", "actions": ["Replace the cable"], "signals": [{ "check": "usb-check", "in": ["works-after-swap"], "weight": 6 }, { "check": "usb-check", "in": ["still-not-detected"], "weight": -3 }] },
+        { "id": "printer-off-network", "title": "Printer is not on the network", "explanation": "The printer has no valid IP address.", "actions": ["Rejoin Wi-Fi or reconnect Ethernet"], "signals": [{ "check": "printer-ip", "in": ["no-ip"], "weight": 6 }, { "check": "printer-ip", "in": ["valid-ip"], "weight": -3 }] },
+        { "id": "network-unreachable", "title": "Printer unreachable from the computer", "explanation": "The printer has an address but the computer does not get replies.", "actions": ["Check networks match", "Check client isolation"], "signals": [{ "check": "ping-printer", "in": ["no-reply"], "weight": 5 }, { "check": "printer-ip", "in": ["valid-ip"], "weight": 1 }, { "check": "ping-printer", "in": ["replies"], "weight": -4 }] },
+        { "id": "wrong-port", "title": "Printer port has an old IP address", "explanation": "The printer's address changed and the port was not updated.", "actions": ["Update the port", "Reserve the printer's IP"], "signals": [{ "check": "printer-port", "in": ["ip-mismatch"], "weight": 6 }, { "check": "ping-printer", "in": ["replies"], "weight": 1 }, { "check": "printer-port", "in": ["ip-matches"], "weight": -3 }] },
+        { "id": "driver-problem", "title": "Driver missing or wrong", "explanation": "The installed driver does not match the model.", "actions": ["Install the maker's driver"], "signals": [{ "check": "driver-check", "in": ["driver-missing-or-wrong"], "weight": 6 }, { "check": "driver-check", "in": ["driver-ok"], "weight": -3 }] },
+        { "id": "spooler-stuck", "title": "Stuck print job or spooler", "explanation": "Printing resumed after clearing the queue and restarting the spooler.", "actions": ["Identify the problem document"], "signals": [{ "check": "restart-spooler", "in": ["prints-after"], "weight": 6 }, { "check": "queue-check", "in": ["stuck-jobs"], "weight": 3 }, { "check": "restart-spooler", "in": ["no-change"], "weight": -2 }] }
+      ]
+    },
+    {
+      "id": "windows-update",
+      "version": "1.0.0",
+      "title": "Windows Update problem",
+      "category": "Operating system",
+      "summary": "Rules out disk space, system time, network, corruption and update-cache issues in a safe order.",
+      "source": { "type": "pixelprotech-authored", "reviewed": "2026-12-06", "basis": "Escalating Windows Update repair: environment, built-in troubleshooter, component-store and system-file checks, then update cache reset." },
+      "prerequisites": ["Administrator rights", "Verified backup of important data before repairs that change the system", "Stable internet connection"],
+      "start": "error-state",
+      "checks": [
+        {
+          "id": "error-state",
+          "title": "Record the update status and error code",
+          "risk": "safe",
+          "instructions": ["Settings, Windows Update, Update history.", "Record the failing update names, error codes and whether a restart rolled back."],
+          "expect": "Updates install without errors.",
+          "options": [
+            { "value": "error-code-shown", "label": "An error code is shown", "next": "disk-space" },
+            { "value": "stuck-in-progress", "label": "Stuck downloading or installing", "next": "disk-space" },
+            { "value": "rolls-back", "label": "Installs, then rolls back after restart", "next": "disk-space" }
+          ]
+        },
+        {
+          "id": "disk-space",
+          "title": "Check free space on the system drive",
+          "risk": "safe",
+          "instructions": ["File Explorer, This PC: read free space on drive C:."],
+          "expect": "At least 10 GB free, more for feature updates.",
+          "options": [
+            { "value": "low-space", "label": "Less than 10 GB free", "next": null, "endNote": "Free space first (Storage Sense, with the customer's consent), then retry the update." },
+            { "value": "enough-space", "label": "Enough free space", "next": "date-time" }
+          ]
+        },
+        {
+          "id": "date-time",
+          "title": "Check date, time and time zone",
+          "risk": "safe",
+          "instructions": ["Settings, Time & language: confirm date, time and time zone are correct and sync now."],
+          "expect": "Date and time are correct.",
+          "options": [
+            { "value": "wrong", "label": "Date, time or time zone is wrong", "next": null, "endNote": "Correct and sync the time, check the clock battery on older machines, and retry." },
+            { "value": "correct", "label": "Date and time are correct", "next": "network-proxy" }
+          ]
+        },
+        {
+          "id": "network-proxy",
+          "title": "Check the connection, proxy and VPN",
+          "risk": "safe",
+          "instructions": ["Confirm normal web access, and note any proxy, VPN, metered connection or restrictive firewall."],
+          "expect": "Normal internet access with no proxy or VPN in the way.",
+          "options": [
+            { "value": "network-issue", "label": "No access, or proxy/VPN/firewall in the way", "next": null, "endNote": "Resolve the connection first (see the Wi-Fi path), or disable the proxy or VPN temporarily, then retry." },
+            { "value": "network-ok", "label": "Network is fine", "next": "wu-troubleshooter" }
+          ]
+        },
+        {
+          "id": "wu-troubleshooter",
+          "title": "Run the Windows Update troubleshooter",
+          "risk": "caution",
+          "instructions": ["Settings, System, Troubleshoot, Other troubleshooters, Windows Update, Run.", "Record what it reports and whether it applied a fix."],
+          "warnings": ["The troubleshooter can apply changes automatically."],
+          "confirm": ["The customer has approved the troubleshooter applying fixes."],
+          "expect": "The troubleshooter finds and fixes the fault, or reports none.",
+          "options": [
+            { "value": "fixed", "label": "Issue fixed and update installs", "next": null, "endNote": "The troubleshooter resolved the issue. Confirm that updates install fully after a restart." },
+            { "value": "no-issue-found", "label": "No issue found", "next": "dism-scan" },
+            { "value": "found-not-fixed", "label": "Issue found but not fixed", "next": "dism-scan" }
+          ]
+        },
+        {
+          "id": "dism-scan",
+          "title": "Scan the component store (read-only)",
+          "risk": "safe",
+          "instructions": ["In an administrator Command Prompt run: DISM /Online /Cleanup-Image /ScanHealth", "Record the result."],
+          "expect": "No component store corruption is detected.",
+          "options": [
+            { "value": "corruption-detected", "label": "Component store corruption detected", "next": "dism-restore" },
+            { "value": "clean", "label": "No corruption detected", "next": "sfc-scan" },
+            { "value": "scan-failed", "label": "The scan failed with an error", "next": null, "endNote": "The component store may be badly damaged. After backup, consider an in-place repair install." }
+          ]
+        },
+        {
+          "id": "dism-restore",
+          "title": "Repair the component store",
+          "risk": "caution",
+          "instructions": ["In an administrator Command Prompt run: DISM /Online /Cleanup-Image /RestoreHealth", "This needs internet access and may take a long time. Record the result."],
+          "warnings": ["Do not interrupt the process."],
+          "confirm": ["The device is on AC power and the customer has agreed it may take a long time."],
+          "expect": "The operation completes successfully.",
+          "options": [
+            { "value": "repaired", "label": "Completed successfully", "next": "sfc-scan" },
+            { "value": "failed", "label": "Failed with an error", "next": null, "endNote": "Record the error. An in-place repair install after backup may be needed." }
+          ]
+        },
+        {
+          "id": "sfc-scan",
+          "title": "Check system files",
+          "risk": "caution",
+          "instructions": ["In an administrator Command Prompt run: sfc /scannow", "Record the result message."],
+          "warnings": ["Do not interrupt the scan."],
+          "confirm": ["The device is on AC power and will not be interrupted."],
+          "expect": "No integrity violations are found.",
+          "options": [
+            { "value": "no-violations", "label": "No integrity violations", "next": "cache-reset" },
+            { "value": "repaired", "label": "Corrupt files found and repaired", "next": "retry-update" },
+            { "value": "unable-to-repair", "label": "Found corrupt files it could not repair", "next": null, "endNote": "Run the component store repair, then run the check again. If still failing, plan an in-place repair after backup." }
+          ]
+        },
+        {
+          "id": "retry-update",
+          "title": "Restart and retry the update",
+          "risk": "safe",
+          "instructions": ["Restart the device, then check for updates and let them install."],
+          "expect": "Updates install successfully.",
+          "options": [
+            { "value": "success", "label": "Updates install", "next": null, "endNote": "Repairs resolved the problem. Record the installed updates." },
+            { "value": "fail", "label": "Still failing", "next": "cache-reset" }
+          ]
+        },
+        {
+          "id": "cache-reset",
+          "title": "Reset the Windows Update components",
+          "risk": "disruptive",
+          "instructions": ["Stop the Windows Update and related services, rename the SoftwareDistribution and catroot2 folders, then restart the services.", "Restart the device and check for updates."],
+          "warnings": ["This resets update history and downloads. Make sure no update is installing."],
+          "confirm": ["The customer has approved this reset.", "A backup exists and no update is currently installing."],
+          "expect": "Updates download and install after the reset.",
+          "options": [
+            { "value": "updates-install", "label": "Updates install after the reset", "next": null, "endNote": "A corrupted update cache was the likely cause. Confirm update history after a restart." },
+            { "value": "still-failing", "label": "Still failing", "next": null, "endNote": "Record the exact error codes, check for driver conflicts, and consider an in-place repair install after backup." }
+          ]
+        }
+      ],
+      "causes": [
+        { "id": "low-disk-space", "title": "Not enough free disk space", "explanation": "Updates need free space to download and install.", "actions": ["Free space with consent", "Retry"], "signals": [{ "check": "disk-space", "in": ["low-space"], "weight": 6 }, { "check": "disk-space", "in": ["enough-space"], "weight": -3 }] },
+        { "id": "wrong-time", "title": "Incorrect system date or time", "explanation": "Incorrect time breaks secure connections to the update service.", "actions": ["Correct and sync the time"], "signals": [{ "check": "date-time", "in": ["wrong"], "weight": 6 }, { "check": "date-time", "in": ["correct"], "weight": -3 }] },
+        { "id": "network-blocking", "title": "Network, proxy or VPN blocking updates", "explanation": "The device cannot reach update servers cleanly.", "actions": ["Fix the connection", "Disable the proxy or VPN temporarily"], "signals": [{ "check": "network-proxy", "in": ["network-issue"], "weight": 6 }, { "check": "network-proxy", "in": ["network-ok"], "weight": -3 }] },
+        { "id": "system-file-corruption", "title": "Corrupted system files or component store", "explanation": "Integrity checks found corruption.", "actions": ["Repair the component store and system files", "Consider an in-place repair after backup"], "signals": [{ "check": "dism-scan", "in": ["corruption-detected"], "weight": 4 }, { "check": "dism-restore", "in": ["repaired"], "weight": 3 }, { "check": "sfc-scan", "in": ["repaired", "unable-to-repair"], "weight": 4 }, { "check": "dism-scan", "in": ["clean"], "weight": -2 }, { "check": "sfc-scan", "in": ["no-violations"], "weight": -3 }] },
+        { "id": "update-cache-corruption", "title": "Corrupted update cache", "explanation": "Updates installed after the update components were reset.", "actions": ["Confirm updates after restart"], "signals": [{ "check": "cache-reset", "in": ["updates-install"], "weight": 6 }, { "check": "wu-troubleshooter", "in": ["fixed"], "weight": 3 }, { "check": "cache-reset", "in": ["still-failing"], "weight": -3 }] },
+        { "id": "transient-or-pending", "title": "Transient fault resolved by repair and restart", "explanation": "Updates installed after repairs and a restart.", "actions": ["Record the updates installed"], "signals": [{ "check": "retry-update", "in": ["success"], "weight": 4 }, { "check": "sfc-scan", "in": ["repaired"], "weight": 2 }, { "check": "retry-update", "in": ["fail"], "weight": -2 }] }
+      ]
+    }
+  ]
+}

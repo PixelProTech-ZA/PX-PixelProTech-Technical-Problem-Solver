@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "version": "2026.12.1",
+  "released": "2026-12-06",
+  "kinds": {
+    "vendor": "Vendor guidance (summarised by PixelProTech from publicly documented practice; verify against the vendor's current documentation)",
+    "company": "PixelProTech field practice (authored in-house)"
+  },
+  "entries": [
+    {
+      "id": "kb-ipconfig",
+      "title": "Reading ipconfig /all",
+      "kind": "vendor",
+      "vendor": "Microsoft",
+      "tags": ["network", "wifi", "dhcp"],
+      "body": [
+        "Run ipconfig /all in Command Prompt and read the section for the active adapter.",
+        "IPv4 Address and Default Gateway should be on the same private range as the router. An address beginning 169.254 means the device failed to get an address from DHCP and assigned itself one.",
+        "DNS Servers lists the resolvers the device uses. Record these before testing with other DNS servers."
+      ],
+      "commands": [
+        { "cmd": "ipconfig /all", "purpose": "Show full adapter configuration", "risk": "safe" },
+        { "cmd": "ipconfig /release && ipconfig /renew", "purpose": "Drop and request a new DHCP lease (brief disconnect)", "risk": "caution" },
+        { "cmd": "ipconfig /flushdns", "purpose": "Clear the local DNS resolver cache", "risk": "safe" }
+      ]
+    },
+    {
+      "id": "kb-ping-nslookup",
+      "title": "Using ping and nslookup to separate network layers",
+      "kind": "vendor",
+      "vendor": "Microsoft",
+      "tags": ["network", "dns"],
+      "body": [
+        "Ping the default gateway to test the local link. Ping a public IP address (for example 1.1.1.1) to test internet reachability without DNS. Ping or nslookup a website name to test name resolution.",
+        "A failed ping can also mean the target blocks ICMP, so use the results together rather than alone.",
+        "Record packet loss and times, not just pass or fail."
+      ],
+      "commands": [
+        { "cmd": "ping <gateway>", "purpose": "Test the local link to the router", "risk": "safe" },
+        { "cmd": "ping 1.1.1.1", "purpose": "Test internet reachability by IP", "risk": "safe" },
+        { "cmd": "nslookup example.com", "purpose": "Test DNS resolution", "risk": "safe" },
+        { "cmd": "ping -t <target>", "purpose": "Continuous ping for monitoring (Ctrl+C to stop)", "risk": "safe" }
+      ]
+    },
+    {
+      "id": "kb-wlan-signal",
+      "title": "Checking Wi-Fi signal with netsh",
+      "kind": "vendor",
+      "vendor": "Microsoft",
+      "tags": ["wifi", "network"],
+      "body": [
+        "netsh wlan show interfaces reports the connected network, radio type, band, channel, receive and transmit rates and Signal as a percentage.",
+        "Record the signal at the place and time where the problem happens, not at the router. A low or fluctuating value points to coverage or interference."
+      ],
+      "commands": [
+        { "cmd": "netsh wlan show interfaces", "purpose": "Show the Wi-Fi connection details and signal", "risk": "safe" }
+      ]
+    },
+    {
+      "id": "kb-dism-sfc",
+      "title": "DISM and System File Checker order of use",
+      "kind": "vendor",
+      "vendor": "Microsoft",
+      "tags": ["windows", "update", "repair"],
+      "body": [
+        "Run commands from an administrator Command Prompt. DISM repairs the component store that SFC uses as its source, so when corruption is suspected run DISM first, then SFC.",
+        "ScanHealth only reads. RestoreHealth makes changes and needs a working source (normally Windows Update). Both can take a long time and should not be interrupted."
+      ],
+      "commands": [
+        { "cmd": "DISM /Online /Cleanup-Image /ScanHealth", "purpose": "Read-only component store scan", "risk": "safe" },
+        { "cmd": "DISM /Online /Cleanup-Image /RestoreHealth", "purpose": "Repair the component store", "risk": "caution" },
+        { "cmd": "sfc /scannow", "purpose": "Scan and repair protected system files", "risk": "caution" }
+      ]
+    },
+    {
+      "id": "kb-wu-reset",
+      "title": "Resetting Windows Update components",
+      "kind": "vendor",
+      "vendor": "Microsoft",
+      "tags": ["windows", "update"],
+      "body": [
+        "This is a later-stage repair. Stop the Windows Update related services, rename the SoftwareDistribution and catroot2 folders so Windows recreates them, then restart the services.",
+        "It resets the update download cache and update history view. Only do it when no update is installing and after the customer has approved it."
+      ],
+      "commands": [
+        { "cmd": "net stop wuauserv / cryptSvc / bits / msiserver", "purpose": "Stop update-related services", "risk": "disruptive" },
+        { "cmd": "ren C:\\Windows\\SoftwareDistribution SoftwareDistribution.old", "purpose": "Rename the update download cache", "risk": "disruptive" },
+        { "cmd": "net start wuauserv / cryptSvc / bits / msiserver", "purpose": "Restart update-related services", "risk": "disruptive" }
+      ]
+    },
+    {
+      "id": "kb-print-spooler",
+      "title": "Restarting the Print Spooler",
+      "kind": "vendor",
+      "vendor": "Microsoft",
+      "tags": ["printer", "windows"],
+      "body": [
+        "A stuck job can stop the whole queue. Restarting the Print Spooler service clears the in-memory queue; pending jobs are cancelled.",
+        "Use services.msc or an administrator Command Prompt. Check that the driver and port are correct before concluding the spooler is at fault."
+      ],
+      "commands": [
+        { "cmd": "net stop spooler", "purpose": "Stop the Print Spooler service", "risk": "caution" },
+        { "cmd": "net start spooler", "purpose": "Start the Print Spooler service", "risk": "caution" }
+      ]
+    },
+    {
+      "id": "kb-winre",
+      "title": "Reaching the Windows Recovery Environment",
+      "kind": "vendor",
+      "vendor": "Microsoft",
+      "tags": ["boot", "windows", "repair"],
+      "body": [
+        "If Windows loads, hold Shift while choosing Restart. If it does not, the recovery environment normally starts automatically after repeated failed starts, or can be reached from Windows installation media.",
+        "From there, Troubleshoot, Advanced options offers Startup Repair, Startup Settings (including Safe Mode), System Restore and Command Prompt.",
+        "Do not choose Reset this PC or reinstall options without customer approval and a verified backup."
+      ],
+      "commands": []
+    },
+    {
+      "id": "kb-power-battery-report",
+      "title": "Generating a battery report",
+      "kind": "vendor",
+      "vendor": "Microsoft",
+      "tags": ["battery", "power", "laptop"],
+      "body": [
+        "powercfg /batteryreport writes an HTML report with design capacity, full-charge capacity and recent usage. A full-charge capacity far below design capacity indicates a worn battery.",
+        "The command only works while Windows is running."
+      ],
+      "commands": [
+        { "cmd": "powercfg /batteryreport", "purpose": "Create a battery health report in the current folder", "risk": "safe" }
+      ]
+    },
+    {
+      "id": "kb-winsock-reset",
+      "title": "Resetting the network stack (last resort)",
+      "kind": "vendor",
+      "vendor": "Microsoft",
+      "tags": ["network", "windows"],
+      "body": [
+        "Resetting Winsock and the TCP/IP stack removes custom network settings such as static addresses and some VPN and security software hooks. Record all settings first.",
+        "Use only after safer checks, with customer approval, and expect a restart."
+      ],
+      "commands": [
+        { "cmd": "netsh winsock reset", "purpose": "Reset the Winsock catalog", "risk": "disruptive" },
+        { "cmd": "netsh int ip reset", "purpose": "Reset TCP/IP settings", "risk": "disruptive" }
+      ]
+    },
+    {
+      "id": "kb-esd-opening",
+      "title": "Opening a device safely",
+      "kind": "company",
+      "tags": ["hardware", "safety"],
+      "body": [
+        "Confirm warranty status and customer approval before opening a device. Disconnect AC power and, where the manual allows, the battery.",
+        "Use an anti-static wrist strap or touch bare metal chassis before handling components. Photograph connector positions and screw locations before disassembly.",
+        "Never pry or puncture batteries. A swollen battery is a fire risk: stop, isolate the device and follow safe handling and disposal."
+      ],
+      "commands": []
+    },
+    {
+      "id": "kb-backup-first",
+      "title": "Back up before repairing",
+      "kind": "company",
+      "tags": ["data", "safety", "boot"],
+      "body": [
+        "Any repair that changes the boot configuration, resets Windows or replaces a drive risks the customer's data.",
+        "Back up first where the drive can be read, spot-check that the copies open, and record the backup in the case. If the drive shows read errors or SMART warnings, stop and discuss data recovery with the customer before further work."
+      ],
+      "commands": []
+    },
+    {
+      "id": "kb-smart-reading",
+      "title": "Interpreting drive health (SMART) results",
+      "kind": "company",
+      "tags": ["storage", "performance"],
+      "body": [
+        "Record the tool used and the overall status. Reallocated, pending or uncorrectable sector counts above zero on a mechanical drive, or a low remaining-life value on an SSD, are warning signs.",
+        "A healthy status does not guarantee the drive will not fail. Record the result as evidence and combine it with symptoms such as read errors or slow access."
+      ],
+      "commands": []
+    },
+    {
+      "id": "kb-customer-data",
+      "title": "Handling customer data and credentials",
+      "kind": "company",
+      "tags": ["privacy", "safety"],
+      "body": [
+        "Do not record customer passwords, PINs, card numbers or ID numbers in case notes. If a sign-in is needed, ask the customer to enter it themselves.",
+        "Record only what the diagnosis needs. Delete cases once they are no longer needed, and export a copy only when the customer or the business requires it."
+      ],
+      "commands": []
+    },
+    {
+      "id": "kb-router-restart",
+      "title": "Restarting a router safely",
+      "kind": "company",
+      "tags": ["network", "router"],
+      "body": [
+        "Warn everyone on the network first. Power the router off for about 30 seconds and allow up to five minutes for the lights to settle.",
+        "Note the lights before and after. If the problem repeats after every restart, record the interval and check firmware, temperature and the power adapter rather than restarting repeatedly."
+      ],
+      "commands": []
+    }
+  ]
+}

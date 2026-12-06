@@ -1,0 +1,29 @@
+name = "pixel-tech-diagnostic"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Static app files are served from this flat folder. .assetsignore keeps server code,
+# tests, config and secrets out of the public asset set.
+[assets]
+directory = "./"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Non-secret settings. Safe to commit.
+[vars]
+AI_PROVIDER = "openai-compatible"        # or "anthropic"
+AI_BASE_URL = ""                         # e.g. https://api.openai.com/v1 or https://api.anthropic.com
+AI_MODEL = ""                            # the model name your provider documents
+AI_MAX_TOKENS = "600"
+AI_RATE_PER_MIN = "10"
+ALLOWED_ORIGIN = ""                      # only if the app is served from a different origin than the Worker
+
+# Sync storage. Create it once with:  npx wrangler kv namespace create RECORDS
+# then paste the returned id below and uncomment.
+# [[kv_namespaces]]
+# binding = "RECORDS"
+# id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# SECRETS - never put these in this file. Set them with:
+#   npx wrangler secret put ACCESS_TOKEN     (at least 16 random characters)
+#   npx wrangler secret put AI_API_KEY       (your AI provider key; optional until you want AI)
