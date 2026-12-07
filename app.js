@@ -54,10 +54,17 @@ function saveToken(token, remember) {
 }
 
 /* ---------- toasts, banner, dialog ---------- */
+const liveToasts = new Map();
 function toast(text, kind = '') {
+  const key = `${kind}:${text}`;
+  // The same message arriving twice (boot status check plus first sync, both without a token) must not
+  // stack two identical errors. Refresh the visible one instead of adding a twin.
+  const seen = liveToasts.get(key);
+  if (seen && seen.isConnected) { seen.style.animation = 'none'; seen.setAttribute('role', 'status'); return; }
   const t = h('div', { class: `toast ${kind}`, role: 'status' }, text);
   $('#toasts').append(t);
-  setTimeout(() => t.remove(), kind === 'error' ? 7000 : 3500);
+  liveToasts.set(key, t);
+  setTimeout(() => { t.remove(); if (liveToasts.get(key) === t) liveToasts.delete(key); }, kind === 'error' ? 7000 : 3500);
 }
 function banner(text, kind = '') {
   const b = $('#banner');
@@ -112,12 +119,29 @@ async function mutate(fn, afterRender = true) {
 }
 
 /* ---------- api + sync ---------- */
+// API root. Empty means same origin, which is correct when the Worker serves the app (and when the app is
+// opened from file://). Static hosting on a subpath (GitHub Pages) cannot serve the API at "/", so index.html
+// declares the Worker origin in <meta name="px-api-base">. Absolute paths would otherwise send every request
+// to the hosting domain's root and 404.
+const API_BASE = (() => {
+  const meta = document.querySelector('meta[name="px-api-base"]');
+  const raw = (meta && meta.getAttribute('content')) || '';
+  const v = raw.trim();
+  if (!v || v === '.' || v === '/') return '';
+  try {
+    const u = new URL(v, location.href);
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) return '';
+    return u.href.replace(/\/+$/, '');
+  } catch { return ''; }
+})();
+const apiUrl = (path) => `${API_BASE}${path}`;
+
 const api = {
   async request(method, path, body) {
     if (!S.token) return { status: 401, json: { error: { code: 'unauthorized' } } };
     let res;
     try {
-      res = await fetch(path, {
+      res = await fetch(apiUrl(path), {
         method,
         headers: { authorization: `Bearer ${S.token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined
@@ -145,7 +169,8 @@ function updatePill() {
   p.textContent = text; p.dataset.state = state;
 }
 async function runSync(quiet = false) {
-  if (!S.token) { if (!quiet) toast('Add the access token in Settings to sync.', 'error'); return; }
+  // No token is a setup state, not a failure: say it once, in neutral tone.
+  if (!S.token) { if (!quiet) toast('Add the access token in Settings to sync.'); return; }
   if (!S.online) { if (!quiet) toast('You are offline. Changes are saved on this device and will sync later.'); return; }
   let r;
   try { r = await S.sync.syncNow(); } catch (e) { if (!quiet) toast('Sync failed: ' + (e.message || 'unexpected error'), 'error'); return; }
@@ -453,7 +478,11 @@ function aiCard(c, hint) {
         else { await persist(updateCase(c, { aiSummary: { text: res.json.text, mode, model: res.json.model, accepted: false, at: res.json.generatedAt } }, undefined, 'AI draft generated')); toast('AI draft ready. Review it before accepting.'); }
       } else {
         const e = res.json?.error || {};
-        const msg = res.status === 401 ? 'The access token was not accepted.' : e.code === 'not-configured' ? 'AI is not configured on the server yet.' : e.message || 'AI request failed.';
+        const msg = res.status === 401 ? 'The access token was not accepted.'
+          : e.code === 'not-configured' ? `AI is not configured on the server${e.problems?.length ? `: ${e.problems.join('; ')}` : '.'}`
+          : e.code === 'provider-no-credit' ? 'The AI account is out of credit on the server. Use Workers AI or top up the provider account.'
+          : e.code === 'provider-model-not-found' ? 'The configured AI model does not exist at the provider. Check AI_MODEL.'
+          : e.message || 'AI request failed.';
         toast(msg, 'error');
       }
     } catch (e) { toast(e && e.code === 'offline' ? 'You are offline. AI assistance needs a connection; the rest of the app still works.' : 'AI request failed.', 'error'); }
@@ -526,7 +555,9 @@ function viewSettings() {
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', onclick: async () => { saveToken(tokenIn.value.trim(), rem.checked); await checkStatus(); await runSync(); render(); } }, 'Save and sync now'),
         h('button', { class: 'btn', onclick: () => { saveToken('', false); banner(''); S.status = null; updatePill(); toast('Token removed from this browser'); render(); } }, 'Remove token')),
-      S.status ? h('div', { class: 'small', style: 'margin-top:.6rem' }, `Server: sync ${S.status.sync.configured ? 'configured' : 'not configured'}, AI ${S.status.ai.configured ? 'configured' : 'not configured'}${S.status.auth.authenticated ? '' : ', token not accepted'}.`) : null,
+      S.status ? h('div', { class: 'small', style: 'margin-top:.6rem' }, `Server: sync ${S.status.sync.configured ? 'configured' : 'not configured'}, AI ${S.status.ai.configured ? `configured (${S.status.ai.provider}${S.status.ai.model ? ` - ${S.status.ai.model}` : ''})` : `not configured${S.status.ai.missing?.length ? ` - missing ${S.status.ai.missing.join(', ')}` : ''}${S.status.ai.problems?.length ? ` - ${S.status.ai.problems.join('; ')}` : ''}`}${S.status.auth.authenticated ? '' : ', token not accepted'}.`) : null,
+      // Which build is actually serving. A deploy that "succeeded" against a different copy shows up here.
+      S.status?.build ? h('div', { class: 'small faint', style: 'margin-top:.3rem' }, `Live build ${String(S.status.build.id || S.status.build.tag || 'unknown').slice(0, 12)}${S.status.build.timestamp ? ` - ${fmtDateTime(S.status.build.timestamp)}` : ''}. Compare with the Version ID wrangler printed on deploy.`) : null,
       h('div', { class: 'small faint' }, `Queued changes: ${info.pending}${info.failed ? ` (${info.failed} rejected by server)` : ''}. Last sync: ${info.lastSync ? fmtDateTime(info.lastSync) : 'never'}.`)),
     h('div', { class: 'card' }, h('h2', {}, 'Backup and restore'),
       h('p', { class: 'small muted' }, 'Export every case on this device as a JSON file. Import adds cases and never overwrites an existing case with the same id.'),
@@ -543,7 +574,7 @@ function viewSettings() {
 }
 async function checkStatus() {
   if (!S.token || !S.online) return;
-  try { const r = await fetch('/api/status', { headers: { authorization: `Bearer ${S.token}` } }); if (r.ok) S.status = await r.json(); } catch { /* offline */ }
+  try { const r = await fetch(apiUrl('/api/status'), { headers: { authorization: `Bearer ${S.token}` } }); if (r.ok) S.status = await r.json(); } catch { /* offline */ }
 }
 function conflictRow(cf) {
   const local = S.cases.find((x) => x.id === cf.id);
@@ -611,6 +642,13 @@ async function boot() {
   window.addEventListener('online', () => { S.online = true; updatePill(); runSync(true); });
   window.addEventListener('offline', () => { S.online = false; updatePill(); });
   render();
+  // Static hosting on a subpath (GitHub Pages /repo-name/) with no declared API base cannot reach the Worker:
+  // requests would go to the hosting domain's root. Say so once, plainly, instead of showing sync failures that
+  // look like server faults.
+  const pageDir = new URL('.', location.href).pathname;
+  if (!API_BASE && location.protocol.startsWith('http') && pageDir !== '/') {
+    banner('Static copy: sync and AI are unavailable because no API address is configured for this subfolder. Cases still work on this device.', 'info');
+  }
   if (S.token) { checkStatus(); runSync(true); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('service-worker.js').catch(() => { /* offline support unavailable */ });

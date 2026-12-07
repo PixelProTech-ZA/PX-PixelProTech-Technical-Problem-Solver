@@ -208,3 +208,64 @@ test('static requests fall through to ASSETS; unknown API routes 404', async () 
   const n = await worker.fetch(new Request('https://app.test/api/nope', { headers: { authorization: `Bearer ${TOKEN}` } }), env);
   assert.equal(n.status, 404);
 });
+
+test('AI: a leftover template placeholder in AI_MODEL reports as unconfigured, not healthy', async () => {
+  const env = { ...AI_ENV, AI_MODEL: 'MODEL_ID' };
+  const cfg = aiConfig(env);
+  assert.equal(cfg.configured, false);
+  assert.equal(cfg.modelUsable, false);
+  const status = await (await call(env, '/api/status')).json();
+  assert.equal(status.ai.configured, false);
+  assert.ok(status.ai.problems.some((p) => /placeholder/.test(p)));
+  const r = await call(env, '/api/ai/assist', { method: 'POST', body: ctx() });
+  assert.equal(r.status, 503);
+});
+
+test('AI: Workers AI binding needs no key or base URL', async () => {
+  const ai = { async run(model, opts) { return { response: ` via ${model} / ${opts.max_tokens}` }; } };
+  const env = { ACCESS_TOKEN: TOKEN, AI_PROVIDER: 'workers-ai', AI_MODEL: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', AI: ai };
+  assert.equal(aiConfig(env).configured, true);
+  const r = await call(env, '/api/ai/assist', { method: 'POST', body: ctx() });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).text, 'via @cf/meta/llama-3.3-70b-instruct-fp8-fast / 600');
+  const noBinding = aiConfig({ ACCESS_TOKEN: TOKEN, AI_PROVIDER: 'workers-ai', AI_MODEL: 'x' });
+  assert.equal(noBinding.configured, false);
+  assert.ok(noBinding.missing.includes('AI'));
+});
+
+test('AI: upstream 402 is reported as a credit problem, and upstream bodies never leak', async () => {
+  const body = JSON.stringify({ error: { message: 'This request requires more credits, key sk-SECRET-KEY-VALUE' } });
+  const r = await call(AI_ENV, '/api/ai/assist', { method: 'POST', body: ctx(), fetchImpl: async () => new Response(body, { status: 402 }) });
+  const j = await r.json();
+  assert.equal(r.status, 402);
+  assert.equal(j.error.code, 'provider-no-credit');
+  assert.equal(j.error.upstream.reason, 'billing');
+  assert.ok(!JSON.stringify(j).includes('SECRET'));
+  const bad = await call(AI_ENV, '/api/ai/assist', { method: 'POST', body: ctx(), fetchImpl: async () => new Response(JSON.stringify({ error: { message: 'model not found: x' } }), { status: 400 }) });
+  const b = await bad.json();
+  assert.equal(b.error.code, 'provider-model-not-found');
+  const auth = await call(AI_ENV, '/api/ai/assist', { method: 'POST', body: ctx(), fetchImpl: async () => new Response('nope sk-SECRET-KEY-VALUE', { status: 401 }) });
+  assert.equal((await auth.json()).error.code, 'provider-auth');
+});
+
+test('status: exposes the live build id when version metadata is bound, and nothing when it is not', async () => {
+  const vm = { id: 'aed49341-28a7-4821-af33-af88bde437f4', tag: '', timestamp: '2026-12-07T12:00:00Z' };
+  const withVm = await (await call({ ...AI_ENV, CF_VERSION_METADATA: vm }, '/api/status', { token: null })).json();
+  assert.equal(withVm.build.id, vm.id);
+  assert.equal(withVm.build.timestamp, vm.timestamp);
+  const without = await (await call(AI_ENV, '/api/status', { token: null })).json();
+  assert.equal(without.build, undefined);
+});
+
+test('CORS: a Pages subpath origin is allowed only when named, and wildcard opt-in works', async () => {
+  const pages = 'https://pixelprotech-za.github.io';
+  const env = { ...AI_ENV, ALLOWED_ORIGIN: pages };
+  const ok = await call(env, '/api/status', { headers: { origin: pages } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('access-control-allow-origin'), pages);
+  const otherPages = await call(env, '/api/status', { headers: { origin: 'https://someone-else.github.io' } });
+  assert.equal(otherPages.status, 403);
+  const wild = await call({ ...AI_ENV, ALLOWED_ORIGIN: '*' }, '/api/status', { headers: { origin: pages } });
+  assert.equal(wild.status, 200);
+  assert.equal(wild.headers.get('access-control-allow-origin'), '*');
+});

@@ -11,7 +11,11 @@ const check = (name, ok, detail = '') => results.push({ name, ok, detail });
 const read = (f) => readFileSync(join(dir, f), 'utf8');
 
 // 1. flat folder: no subfolders (generated node_modules/.wrangler are not delivered)
-const GENERATED = new Set(['node_modules', '.wrangler']);
+// .freecode is tooling scaffolding, not delivered source (same class as node_modules/.wrangler).
+// .github holds CI, which is metadata rather than shipped source: Cloudflare only uploads the assets folder,
+// so a workflow file cannot leak as an asset.
+// Generated output lives outside the shipped set: build artifacts, test reports, CI config, VCS metadata.
+const GENERATED = new Set(['node_modules', '.wrangler', '.freecode', '.github', '.git', 'artifacts', 'test-results']);
 const entries = readdirSync(dir).map((n) => ({ n, d: statSync(join(dir, n)).isDirectory() }));
 const subdirs = entries.filter((e) => e.d && !GENERATED.has(e.n)).map((e) => e.n);
 check('flat folder (no subfolders)', subdirs.length === 0, subdirs.join(', '));
@@ -61,9 +65,28 @@ check('no personal data or credentials stored by the client in source', !/localS
 const ignore = read('.gitignore');
 check('.gitignore excludes .dev.vars, .env and node_modules', ['.dev.vars', '.env', 'node_modules'].every((x) => ignore.includes(x)));
 const ai = read('.assetsignore');
-check('.assetsignore keeps worker, tests and config out of public assets', ['worker.js', '*.test.js', 'wrangler.toml', '.dev.vars'].every((x) => ai.includes(x)));
-check('no AI key referenced from client code', !/AI_API_KEY|api\.openai\.com|api\.anthropic\.com/.test(['app.js', 'sync.js', 'store.js', 'engine.js', 'caselib.js', 'report.js'].map(read).join('\n')));
-check('client builds DOM without innerHTML on data', !/\.innerHTML\s*=/.test(read('app.js')));
+check('.assetsignore keeps worker, tests and config out of public assets', ['worker.js', '*.test.js', 'preflight.js', 'wrangler.toml', '.dev.vars', 'AGENTS.md', '.git'].every((x) => ai.includes(x)));
+// assets.directory is "./" so the repo root is the public root: anything unlisted becomes a downloadable file.
+const publicLeaks = ['AGENTS.md', 'README.md', 'preflight.js', 'preflight.test.js', 'worker.test.js', 'package.json', 'artifacts']
+  .filter((f) => existsSync(join(dir, f)) && !ai.split(/\r?\n/).some((line) => line.trim() && (line.trim() === f || (line.includes('*') && new RegExp('^' + line.trim().replace(/[.]/g, '\\.').replace(/\*/g, '.*') + '$').test(f)))));
+check('no private or dev file is left downloadable', publicLeaks.length === 0, publicLeaks.join(', '));
+check('preflight gate runs before wrangler deploy', /node preflight\.js && wrangler deploy/.test(JSON.parse(read('package.json')).scripts.deploy));
+
+// 8. static hosting on a subpath (GitHub Pages) must not request the API from its own root
+const app = read('app.js');
+// api.request() is fine (it prefixes the base); a bare fetch('/api/...') bypasses it and 404s on a subpath.
+const bareApiFetch = ['app.js', 'sync.js', 'store.js'].filter((f) => /fetch\(\s*'\/api|fetch\(\s*"\/api/.test(read(f)));
+check('no bare absolute /api fetch in client code', bareApiFetch.length === 0, bareApiFetch.join(', '));
+check('client routes API calls through one base', /const apiUrl = /.test(app) && /fetch\(apiUrl\(path\)/.test(app));
+check('index.html declares the API base', /<meta name="px-api-base"/.test(html));
+
+// 9. GitHub Pages has no .assetsignore, so the publish step must name its files explicitly.
+const wfPath = '.github/workflows/pages.yml';
+const wf = existsSync(join(dir, wfPath)) ? read(wfPath) : '';
+check('Pages publishes via an explicit file list, not the whole repo', /for f in \\/.test(wf) && /upload-pages-artifact/.test(wf));
+check('Pages build runs verify before publishing', /npm run verify/.test(wf));
+check('Pages refuses to publish server code or secrets', /grep -Eq/.test(wf) && /worker\\.js/.test(wf) && /dev\\.vars/.test(wf));
+check('Pages file list matches the shipped set', SHIPPED.every((f) => wf.includes(f)), SHIPPED.filter((f) => !wf.includes(f)).join(', '));
 
 let failed = 0;
 for (const r of results) { if (!r.ok) failed++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok || !r.detail ? '' : '  -> ' + r.detail}`); }

@@ -2,7 +2,7 @@
 // between the STAMP markers with the shipped file list and a content hash, which is the cache version.
 
 /* STAMP:BEGIN */
-const CACHE_VERSION = 'eb7e7698bb14';
+const CACHE_VERSION = 'dee859a54550';
 const PRECACHE = [
   "index.html",
   "styles.css",

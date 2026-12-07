@@ -12,13 +12,29 @@ binding = "ASSETS"
 run_worker_first = ["/api/*"]
 
 # Non-secret settings. Safe to commit.
+# Workers AI binding: the account is the credential, so AI needs no key and no per-token vendor bill.
+# Usage draws on the account's daily free Neuron allocation (10,000/day; beyond that needs Workers Paid).
+# Set AI_PROVIDER = "workers-ai" in [vars] below to use this path.
+[ai]
+binding = "AI"
+
+# Exposes the live version id at /api/status, so "did my deploy actually land" stops being a guess.
+# Two copies of this project have been edited in parallel before; this is how you tell them apart.
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
 [vars]
-AI_PROVIDER = "openai-compatible"        # or "anthropic"
-AI_BASE_URL = "https://openrouter.ai/api/v1"                         # e.g. https://api.openai.com/v1 or https://api.anthropic.com
-AI_MODEL = "anthropic/claude-haiku-4.5"                            # the model name your provider documents
+# "workers-ai" (binding above, no key) | "openai-compatible" | "anthropic"
+AI_PROVIDER = "workers-ai"
+# Only used by the two HTTP adapters; leave blank when AI_PROVIDER = "workers-ai".
+AI_BASE_URL = ""
+# Exactly as the provider documents it. "workers-ai" takes an @cf/ id.
+AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 AI_MAX_TOKENS = "600"
 AI_RATE_PER_MIN = "10"
-ALLOWED_ORIGIN = ""                      # only if the app is served from a different origin than the Worker
+# Comma-separated origins allowed to call this Worker from another site. Needed for the GitHub Pages copy:
+# ALLOWED_ORIGIN = "https://pixelprotech-za.github.io"
+ALLOWED_ORIGIN = "https://pixelprotech-za.github.io"
 
 # Sync storage. Create it once with:  npx wrangler kv namespace create RECORDS
 # then paste the returned id below and uncomment.

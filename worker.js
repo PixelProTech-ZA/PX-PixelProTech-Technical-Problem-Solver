@@ -80,22 +80,25 @@ async function readJson(request, maxBytes) {
   }
 }
 
-function corsHeaders(request, env) {
+export function corsHeaders(request, env) {
   const origin = request.headers.get('origin');
   if (!origin) return { sameOrigin: true, headers: {} };
   const url = new URL(request.url);
   if (origin === url.origin) return { sameOrigin: true, headers: {} };
   const allowed = String(env.ALLOWED_ORIGIN || '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (!allowed.includes(origin)) return { sameOrigin: false, allowed: false, headers: {} };
+  // A static copy hosted elsewhere (GitHub Pages) is a different origin, so it must be named explicitly.
+  // A wildcard is honoured here too, but only as an exact opt-in string: it is never inferred.
+  if (!allowed.includes(origin) && !allowed.includes('*')) return { sameOrigin: false, allowed: false, headers: {} };
+  const allowOrigin = allowed.includes('*') ? '*' : origin;
   return {
     sameOrigin: false,
     allowed: true,
     headers: {
-      'access-control-allow-origin': origin,
+      'access-control-allow-origin': allowOrigin,
       'access-control-allow-methods': 'GET, PUT, POST, DELETE, OPTIONS',
       'access-control-allow-headers': 'authorization, content-type',
       'access-control-max-age': '600',
-      vary: 'Origin'
+      ...(allowOrigin === '*' ? {} : { vary: 'Origin' })
     }
   };
 }
@@ -108,18 +111,33 @@ function withHeaders(response, headers) {
 
 /* ---------- configuration state ---------- */
 
+// Values copied from a config template that were never replaced. A deployment with one of these
+// must report itself unconfigured rather than looking healthy and failing on the first request.
+const PLACEHOLDER_MODEL = /^(MODEL_ID|MODEL|YOUR_MODEL|YOUR_MODEL_ID|CHANGE_ME|TODO)$/i;
+export const modelIsPlaceholder = (m) => !m || PLACEHOLDER_MODEL.test(String(m).trim());
+
 export function aiConfig(env) {
-  const missing = ['AI_PROVIDER', 'AI_BASE_URL', 'AI_MODEL', 'AI_API_KEY'].filter((k) => !env[k]);
   const provider = env.AI_PROVIDER || '';
+  // The Workers AI binding needs no URL and no key: the account is the credential.
+  const bindingProvider = provider === 'workers-ai';
+  const required = bindingProvider ? ['AI_PROVIDER', 'AI_MODEL'] : ['AI_PROVIDER', 'AI_BASE_URL', 'AI_MODEL', 'AI_API_KEY'];
+  const missing = required.filter((k) => !env[k]);
+  if (bindingProvider && !env.AI) missing.push('AI');
   const providerKnown = !provider || Object.hasOwn(PROVIDERS, provider);
+  const modelUsable = !modelIsPlaceholder(env.AI_MODEL);
   let baseOk = true;
-  if (env.AI_BASE_URL) {
+  if (bindingProvider) baseOk = true;
+  else if (env.AI_BASE_URL) {
     try {
       const u = new URL(env.AI_BASE_URL);
       baseOk = u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname));
     } catch { baseOk = false; }
   }
-  return { configured: missing.length === 0 && providerKnown && baseOk, missing, providerKnown, baseOk, providers: Object.keys(PROVIDERS) };
+  return {
+    configured: missing.length === 0 && providerKnown && baseOk && modelUsable,
+    missing, providerKnown, baseOk, modelUsable, bindingProvider,
+    providers: Object.keys(PROVIDERS)
+  };
 }
 
 /* ---------- AI: input validation, prompts, provider adapters ---------- */
@@ -179,6 +197,28 @@ class ProviderError extends Error {
   constructor(status, code, message, extra = {}) { super(message); this.status = status; this.code = code; this.extra = extra; }
 }
 
+// Upstream failures are classified, not swallowed. The body itself is never forwarded: it can echo the
+// request, including the key. Only a short machine-readable reason travels to the client.
+export function classifyUpstream(status, bodyText = '') {
+  const reason = String(bodyText);
+  if (status === 402 || /credits|insufficient|quota|billing|payment required/i.test(reason)) return 'billing';
+  if (/model[_ ]not[_ ]found|invalid model|no such model|unknown model|MODEL_ID/i.test(reason)) return 'model-not-found';
+  if (status === 429 || /rate.?limit/i.test(reason)) return 'rate-limit';
+  if (status === 401 || status === 403) return 'auth';
+  if (status === 400 || status === 422) return 'bad-request';
+  if (status === 404) return 'model-not-found';
+  return 'upstream';
+}
+
+const UPSTREAM_HINT = {
+  billing: 'The AI account has no usable credit. Top up the provider account or switch AI_PROVIDER to workers-ai.',
+  'model-not-found': 'AI_MODEL does not exist at this provider. Check the exact model id it documents.',
+  'rate-limit': 'The AI provider is throttling this account. Retry shortly.',
+  auth: 'The AI key was rejected. Check that it is an API key for this provider, not a session token.',
+  'bad-request': 'The provider refused the request shape (usually the model name or max_tokens).',
+  upstream: 'The provider returned an error for this request.'
+};
+
 async function postJson(url, headers, body, fetchImpl) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), AI_TIMEOUT_MS);
@@ -189,11 +229,20 @@ async function postJson(url, headers, body, fetchImpl) {
     if (e && e.name === 'AbortError') throw new ProviderError(504, 'provider-timeout', 'The AI provider did not respond in time. Try again.');
     throw new ProviderError(502, 'provider-unreachable', 'The AI provider could not be reached.');
   } finally { clearTimeout(timer); }
-  if (res.status === 401 || res.status === 403) throw new ProviderError(502, 'provider-auth', 'The AI provider rejected the configured credentials.');
-  if (res.status === 429) throw new ProviderError(503, 'provider-rate-limited', 'The AI provider is rate limiting requests. Try again shortly.', { retryAfter: Number(res.headers.get('retry-after')) || 30 });
-  if (res.status >= 500) throw new ProviderError(502, 'provider-error', 'The AI provider reported an error.');
-  if (!res.ok) throw new ProviderError(502, 'provider-rejected', 'The AI provider rejected the request.');
-  try { return await res.json(); } catch { throw new ProviderError(502, 'provider-malformed', 'The AI provider returned an unreadable response.'); }
+  let text = '';
+  try { text = await res.text(); } catch { text = ''; }
+  if (!res.ok) {
+    const reason = classifyUpstream(res.status, text);
+    const upstream = { status: res.status, reason };
+    if (reason === 'billing') throw new ProviderError(402, 'provider-no-credit', UPSTREAM_HINT.billing, { upstream });
+    if (reason === 'auth') throw new ProviderError(502, 'provider-auth', UPSTREAM_HINT.auth, { upstream });
+    if (reason === 'rate-limit') throw new ProviderError(503, 'provider-rate-limited', UPSTREAM_HINT['rate-limit'], { upstream, retryAfter: Number(res.headers.get('retry-after')) || 30 });
+    if (reason === 'model-not-found') throw new ProviderError(502, 'provider-model-not-found', UPSTREAM_HINT['model-not-found'], { upstream });
+    if (res.status >= 500) throw new ProviderError(502, 'provider-error', 'The AI provider reported an error.', { upstream });
+    throw new ProviderError(502, 'provider-rejected', UPSTREAM_HINT['bad-request'], { upstream });
+  }
+  if (!text) throw new ProviderError(502, 'provider-malformed', 'The AI provider returned an empty response.');
+  try { return JSON.parse(text); } catch { throw new ProviderError(502, 'provider-malformed', 'The AI provider returned an unreadable response.'); }
 }
 
 const trimBase = (s) => String(s).replace(/\/+$/, '');
@@ -213,15 +262,40 @@ export const PROVIDERS = {
     }, fetchImpl);
     const block = data && Array.isArray(data.content) && data.content.find((b) => b && b.type === 'text');
     return block && block.text;
+  },
+  // Cloudflare Workers AI through the native binding. No URL, no key, no per-token vendor margin:
+  // usage counts against the account's daily Neuron allowance.
+  'workers-ai': async ({ ai, model, system, user, maxTokens }) => {
+    if (!ai || typeof ai.run !== 'function') throw new ProviderError(503, 'not-configured', 'The Workers AI binding is missing. Add [ai] binding = "AI" to wrangler.toml and redeploy.');
+    let data;
+    try {
+      data = await ai.run(model, {
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+        max_tokens: maxTokens,
+        temperature: 0.2
+      });
+    } catch (e) {
+      const reason = classifyUpstream(0, (e && (e.message || e.code)) || '');
+      const status = reason === 'model-not-found' ? 'provider-model-not-found' : 'provider-error';
+      throw new ProviderError(502, status, reason === 'model-not-found' ? UPSTREAM_HINT['model-not-found'] : 'Workers AI could not run this model.');
+    }
+    if (!data) return null;
+    const choice = Array.isArray(data.choices) ? data.choices[0] : null;
+    if (choice && (choice.message?.content || choice.text)) return choice.message?.content || choice.text;
+    return data.response || data.result || data.text || null;
   }
 };
 
 async function handleAI(request, env, requestId, fetchImpl) {
   const cfg = aiConfig(env);
   if (!cfg.configured) {
-    return fail(503, 'not-configured', 'AI is not configured on this deployment. Set the non-secret variables and the AI_API_KEY secret.', {
+    return fail(503, 'not-configured', 'AI is not configured on this deployment.', {
       missing: cfg.missing, providers: cfg.providers,
-      problems: [!cfg.providerKnown && 'AI_PROVIDER is not a supported adapter', !cfg.baseOk && 'AI_BASE_URL must be https'].filter(Boolean)
+      problems: [
+        !cfg.providerKnown && 'AI_PROVIDER is not a supported adapter',
+        !cfg.baseOk && 'AI_BASE_URL must be https',
+        !cfg.modelUsable && 'AI_MODEL still holds a template placeholder'
+      ].filter(Boolean)
     });
   }
   const parsed = await readJson(request, MAX_AI_BYTES);
@@ -235,7 +309,7 @@ async function handleAI(request, env, requestId, fetchImpl) {
   const maxTokens = Math.min(Math.max(parseInt(env.AI_MAX_TOKENS || '600', 10) || 600, 100), 1200);
   let text;
   try {
-    text = await PROVIDERS[env.AI_PROVIDER]({ base: env.AI_BASE_URL, model: env.AI_MODEL, key: env.AI_API_KEY, system, user, maxTokens }, fetchImpl);
+    text = await PROVIDERS[env.AI_PROVIDER]({ base: env.AI_BASE_URL, model: env.AI_MODEL, key: env.AI_API_KEY, ai: env.AI, system, user, maxTokens }, fetchImpl);
   } catch (e) {
     if (e instanceof ProviderError) return fail(e.status, e.code, e.message, e.extra);
     return fail(502, 'provider-error', 'The AI provider call failed.');
@@ -377,10 +451,18 @@ export async function handleApi(request, env, { fetchImpl = fetch } = {}) {
         sync: { configured: !!env.RECORDS },
         ai: { configured: cfg.configured }
       };
+      // Deploy identity: proves which build is actually serving. Public and non-sensitive.
+      const vm = env.CF_VERSION_METADATA;
+      if (vm) body.build = { id: vm.id || null, tag: vm.tag || null, timestamp: vm.timestamp || null };
       if (a.state === 'ok') {
         body.ai.provider = cfg.configured ? env.AI_PROVIDER : null;
         body.ai.model = cfg.configured ? env.AI_MODEL : null;
         body.ai.missing = cfg.missing;
+        body.ai.problems = [
+          !cfg.providerKnown && 'AI_PROVIDER is not a supported adapter',
+          !cfg.baseOk && 'AI_BASE_URL must be https',
+          !cfg.modelUsable && 'AI_MODEL still holds a template placeholder'
+        ].filter(Boolean);
       }
       response = json(200, body);
     } else {

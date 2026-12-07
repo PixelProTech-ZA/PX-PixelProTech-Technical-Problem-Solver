@@ -1,0 +1,15 @@
+# Project notes
+
+freecode reads this file before every change. Add anything it should always remember about this project.
+
+## PX-PixelProTech Technical Problem Solver
+- Flat folder, no subfolders: every shipped file sits at the root. `check.js` enforces this.
+- Cloudflare Worker (worker.js) + static PWA. `wrangler.toml` runs `npm run deploy` (stamp.js then wrangler deploy).
+- AI: default path is the Workers AI binding (`AI_PROVIDER="workers-ai"`, `[ai] binding="AI"`, no key).
+  HTTP adapters remain: `openai-compatible`, `anthropic` (needs AI_BASE_URL + AI_API_KEY secret).
+- Never let `AI_MODEL` ship as a template placeholder; `aiConfig` reports it as unconfigured.
+- Run `npm run verify` (stamp + node tests + check.js) before deploying.
+- `npm run deploy` runs `preflight.js` before wrangler and refuses broken config (placeholder model,
+  wrong-provider model id, non-https base, placeholder KV id, missing [ai] binding).
+- `.assetsignore` is the only filter on the public root; add any new non-shipped file or it becomes downloadable.
+- `[version_metadata]` binding exposes build.id at /api/status; README step 6 tells the user to compare it.

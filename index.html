@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07070a">
 <meta name="description" content="PixelProTech Technical Problem Solver: structured field diagnostics with recorded evidence.">
+<!-- Where the Worker API lives. Empty (default) = same origin, correct when the Worker serves this app.
+     When the static app is hosted elsewhere (GitHub Pages), put the Worker origin here, e.g.
+     <meta name="px-api-base" content="https://pixel-tech-diagnostic.example.workers.dev">
+     Without it, sync and AI requests are sent to the hosting domain and cannot work. -->
+<meta name="px-api-base" content="https://pixel-tech-diagnostic.lindokuhlerojasmabika.workers.dev">
 <title>Technical Problem Solver | PixelProTech</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" type="image/png">

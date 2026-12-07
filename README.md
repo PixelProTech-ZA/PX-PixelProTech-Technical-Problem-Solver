@@ -43,13 +43,31 @@ with local storage only (sync and AI show as not configured).
 
 ## Deploy to Cloudflare
 
-1. `npx wrangler kv namespace create RECORDS`, paste the returned id into `wrangler.toml` and uncomment the block.
-2. Set secrets (never commit them):
-   - `npx wrangler secret put ACCESS_TOKEN` (at least 16 random characters)
-   - `npx wrangler secret put AI_API_KEY` (optional until you want AI)
-3. Fill in `AI_BASE_URL` and `AI_MODEL` in `wrangler.toml`. `AI_PROVIDER` is `openai-compatible` or `anthropic`.
-4. `npm run deploy` (stamps the service worker, then deploys).
+Deploy **from the repository folder**, never from an export or a `Downloads/…` copy. Two divergent copies of this
+project have already existed; the copy you deploy from is the only one that reaches production.
+
+1. `npx wrangler kv namespace create RECORDS`, paste the returned id into `wrangler.toml`.
+2. `npx wrangler secret put ACCESS_TOKEN` (at least 16 random characters). This is the only required secret. Don't paste
+   it into chat, a shell here-string, or a file — `npx wrangler secret put` reads it from the prompt.
+3. Choose the AI path in `wrangler.toml`:
+   - Default: `AI_PROVIDER = "workers-ai"` with `[ai] binding = "AI"`. No key, no vendor bill; usage draws on the
+     account's daily free Neuron allowance (10,000/day; beyond that needs Workers Paid).
+   - Paid vendor: `AI_PROVIDER` is `openai-compatible` or `anthropic`, plus `AI_BASE_URL`, a model id in `AI_MODEL`,
+     and `npx wrangler secret put AI_API_KEY`. An Anthropic key starts `sk-ant-`; a 53-character `AQ.…` value is a
+     session token, not an API key, and will always be rejected.
+4. `npm run deploy` — stamps the service worker, runs `node preflight.js`, and **refuses to deploy** if the config is
+   broken (placeholder model, unsupported provider, non-https base URL, placeholder KV id, missing `[ai]` binding).
 5. Open the app, go to Settings, enter the access token.
+6. Confirm the deploy actually landed: `curl -s <worker>/api/status | jq .build`. The `build.id` comes from the
+   `[version_metadata]` binding and matches the Version ID wrangler printed. If it doesn't, you deployed a different copy.
+
+Provider failures surface as specific codes instead of one opaque message: `provider-no-credit` (402),
+`provider-auth`, `provider-model-not-found`, `provider-rate-limited`, `provider-timeout`. A `402` from OpenRouter
+("can only afford 8 tokens") means the balance is below the requested `max_tokens`; switching to the Workers AI
+binding removes that class of failure.
+
+`assets.directory = "./"`, so the repository root is the public web root. `.assetsignore` is a strict allowlist
+pattern list: every file not shipped to the browser must be named there, or it becomes downloadable.
 
 For local development put secrets in `.dev.vars` (git-ignored).
 
@@ -76,3 +94,18 @@ then `npm run stamp` so installed apps update.
 - The Pixel Diagnostic Engine(TM) is a documented internal workflow, not a certified or independently validated system.
 - Attachments are stored as name, type and size only. File contents are not saved or uploaded.
 - Not yet tested on real devices beyond headless Chromium. Test on your technicians' phones before rollout.
+
+## Static hosting on GitHub Pages
+
+Pages serves the files it is given; it has no equivalent of `.assetsignore`, and a whole-repo upload publishes
+`worker.js`, `wrangler.toml`, `package.json` and every test file. `.github/workflows/pages.yml` therefore copies an
+explicit list of the 15 browser files and runs `npm run verify` first. Add any new shipped file to that list.
+
+A Pages copy is a different origin from the Worker, so two things are required for sync and AI to work there:
+
+1. In `index.html`, set the Worker origin: `<meta name="px-api-base" content="https://<worker>.workers.dev">`.
+   Empty means same origin, which is correct only when the Worker serves the app itself. With it empty on a
+   subpath, requests go to the hosting domain and 404; the app shows a banner saying so instead of failing silently.
+2. In `wrangler.toml`, allow that origin: `ALLOWED_ORIGIN = "https://pixelprotech-za.github.io"`.
+
+Cases work offline from Pages without either. Sync and AI do not.
