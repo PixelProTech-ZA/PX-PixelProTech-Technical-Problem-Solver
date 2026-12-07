@@ -29,7 +29,7 @@ AI_PROVIDER = "openai-compatible"
 # Only used by the two HTTP adapters; leave blank when AI_PROVIDER = "workers-ai".
 AI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 # Exactly as the provider documents it. "workers-ai" takes an @cf/ id.
-AI_MODEL = "gemini-2.5-flash"
+AI_MODEL = "gemini-3.5-flash"
 AI_MAX_TOKENS = "600"
 AI_REASONING_EFFORT = "low"
 # Optional, for providers that think before answering. Gemini needs this (thinking tokens use up AI_MAX_TOKENS).
