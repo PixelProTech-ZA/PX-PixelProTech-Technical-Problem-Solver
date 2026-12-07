@@ -25,12 +25,13 @@ binding = "CF_VERSION_METADATA"
 
 [vars]
 # "workers-ai" (binding above, no key) | "openai-compatible" | "anthropic"
-AI_PROVIDER = "workers-ai"
+AI_PROVIDER = "openai-compatible"
 # Only used by the two HTTP adapters; leave blank when AI_PROVIDER = "workers-ai".
-AI_BASE_URL = ""
+AI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 # Exactly as the provider documents it. "workers-ai" takes an @cf/ id.
-AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+AI_MODEL = "PUT-THE-MODEL-ID-HERE"
 AI_MAX_TOKENS = "600"
+AI_REASONING_EFFORT = "low"
 # Optional, for providers that think before answering. Gemini needs this (thinking tokens use up AI_MAX_TOKENS).
 # AI_REASONING_EFFORT = "low"
 
