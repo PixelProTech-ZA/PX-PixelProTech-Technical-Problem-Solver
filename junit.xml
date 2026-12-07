@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="new case separates reported symptoms from evidence" time="0.001641" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="caseRef is date based and stable in format" time="0.000305" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="recording a check stores test name, result, notes, timestamp and attachment metadata only" time="0.004035" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="risky checks cannot be recorded without every confirmation" time="0.000942" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="unknown checks are rejected" time="0.000194" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="measurements and observations need real content" time="0.000333" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="edits do not mutate the original object" time="0.000183" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="close and reopen work and set timestamps" time="0.000162" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="Pixel Diagnostic Engine stages follow what is actually recorded" time="0.001413" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="search covers reference, device, symptoms, evidence and filters by status" time="0.000669" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="sensitive data detection: card/ID numbers (Luhn) and passwords" time="0.000518" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="redaction removes numbers, credentials, email and phone" time="0.000301" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="AI context carries the minimum: no customer name, no attachments, redacted text" time="0.001223" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="validateCase accepts good cases and flags malformed ones" time="0.000214" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="export contains the cases and a library version" time="0.000146" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="confirmations are logged against the case" time="0.000205" classname="test" file="/home/ubuntu/.freecode-workspace/project/caselib.test.js"/>
+	<testcase name="shipped diagnostic library passes full validation" time="0.002851" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="library has the seven required paths with real branches" time="0.000285" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="validator rejects broken libraries" time="0.004570" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="guided flow follows recorded answers through branches" time="0.000416" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="flow records cross-path suggestions" time="0.000141" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="a check answered as &quot;could not perform&quot; ends the branch honestly" time="0.000133" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="latest evidence for a check wins" time="0.000084" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="cause ranking is explainable: supporting, missing and distinguishing test" time="0.000759" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="contradicting evidence lowers score and is shown" time="0.000398" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="a single observation never produces a &quot;strongly indicated&quot; label" time="0.000321" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="no evidence gives no ranking claims" time="0.000423" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="ties are flagged rather than hidden" time="0.000289" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="&quot;could not perform&quot; is treated as missing evidence, not as a result" time="0.000111" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="ranking is deterministic" time="0.000247" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="risky checks require confirmation items; safe checks do not" time="0.000089" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="every non-safe check in the library carries confirmations and every disruptive one a warning" time="0.000089" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="library never instructs the app to run commands for the technician" time="0.000281" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="symptom tags suggest paths in a stable order" time="0.005978" classname="test" file="/home/ubuntu/.freecode-workspace/project/engine.test.js"/>
+	<testcase name="preflight: parses the tables, vars and kv blocks this project uses" time="0.001007" classname="test" file="/home/ubuntu/.freecode-workspace/project/preflight.test.js"/>
+	<testcase name="preflight: the exact production failure is refused before deploy" time="0.000492" classname="test" file="/home/ubuntu/.freecode-workspace/project/preflight.test.js"/>
+	<testcase name="preflight: unsupported provider, http base URL and missing key are refused" time="0.000232" classname="test" file="/home/ubuntu/.freecode-workspace/project/preflight.test.js"/>
+	<testcase name="preflight: workers-ai declared without the binding is refused" time="0.000123" classname="test" file="/home/ubuntu/.freecode-workspace/project/preflight.test.js"/>
+	<testcase name="preflight: a KV placeholder id is refused, so sync cannot look configured while broken" time="0.000179" classname="test" file="/home/ubuntu/.freecode-workspace/project/preflight.test.js"/>
+	<testcase name="preflight: the shipped config passes" time="0.000140" classname="test" file="/home/ubuntu/.freecode-workspace/project/preflight.test.js"/>
+	<testcase name="preflight: a model id from the wrong provider catalogue is refused" time="0.000185" classname="test" file="/home/ubuntu/.freecode-workspace/project/preflight.test.js"/>
+	<testcase name="empty case: every unrecorded section says so and nothing is invented" time="0.012654" classname="test" file="/home/ubuntu/.freecode-workspace/project/report.test.js"/>
+	<testcase name="report contains the company details from the profile" time="0.000517" classname="test" file="/home/ubuntu/.freecode-workspace/project/report.test.js"/>
+	<testcase name="report includes only what was recorded, and labels reported symptoms as unverified" time="0.003946" classname="test" file="/home/ubuntu/.freecode-workspace/project/report.test.js"/>
+	<testcase name="AI summary appears only when accepted, and is labelled" time="0.000608" classname="test" file="/home/ubuntu/.freecode-workspace/project/report.test.js"/>
+	<testcase name="report escapes HTML in every recorded field" time="0.000538" classname="test" file="/home/ubuntu/.freecode-workspace/project/report.test.js"/>
+	<testcase name="times are shown in South African time" time="0.000207" classname="test" file="/home/ubuntu/.freecode-workspace/project/report.test.js"/>
+	<testcase name="local save is queued and flushes to the server with a new revision" time="0.033241" classname="test" file="/home/ubuntu/.freecode-workspace/project/sync.test.js"/>
+	<testcase name="offline edits stay queued and sync when the network returns" time="0.003626" classname="test" file="/home/ubuntu/.freecode-workspace/project/sync.test.js"/>
+	<testcase name="a second device pulls records it does not have" time="0.004787" classname="test" file="/home/ubuntu/.freecode-workspace/project/sync.test.js"/>
+	<testcase name="concurrent edits are detected as a conflict and neither side is overwritten" time="0.009281" classname="test" file="/home/ubuntu/.freecode-workspace/project/sync.test.js"/>
+	<testcase name="resolve: keep mine pushes local version over the server revision" time="0.006893" classname="test" file="/home/ubuntu/.freecode-workspace/project/sync.test.js"/>
+	<testcase name="resolve: take server discards the local edit" time="0.005439" classname="test" file="/home/ubuntu/.freecode-workspace/project/sync.test.js"/>
+	<testcase name="resolve: keep both preserves the local version as a separate copy" time="0.006904" classname="test" file="/home/ubuntu/.freecode-workspace/project/sync.test.js"/>
+	<testcase name="deleting a synced record removes it on other devices" time="0.004060" classname="test" file="/home/ubuntu/.freecode-workspace/project/sync.test.js"/>
+	<testcase name="deleting a record that never reached the server just drops the queued op" time="0.000453" classname="test" file="/home/ubuntu/.freecode-workspace/project/sync.test.js"/>
+	<testcase name="worker rejects stale revisions with 409 and returns the server record" time="0.002215" classname="test" file="/home/ubuntu/.freecode-workspace/project/sync.test.js"/>
+	<testcase name="API is disabled until ACCESS_TOKEN is configured" time="0.021247" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="missing or wrong token is rejected; right token passes" time="0.008288" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="repeated wrong tokens are rate limited" time="0.004994" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="status reports booleans and never leaks configuration values or secrets" time="0.001989" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: unconfigured deployment gives a clear configuration error" time="0.001447" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: rejects a non-https provider URL and unknown adapter" time="0.000329" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: happy path calls the provider server-side with the key and returns a labelled draft" time="0.003790" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: Anthropic adapter uses the messages API shape" time="0.001679" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: provider failures map to safe, specific errors without leaking details" time="0.007744" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: oversize, wrong content type, bad JSON and empty cases are refused" time="0.003074" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: server redacts sensitive text again and bounds the context before prompting" time="0.000525" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: system prompt forbids invention and requires hypotheses and missing-evidence statements" time="0.000145" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: per-minute rate limit applies" time="0.006204" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="CORS: unknown origins are refused, configured origins are allowed, same origin passes" time="0.001686" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="records: sync storage not bound gives a clear error; bad kinds and ids are rejected" time="0.003956" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="records: invalid case payloads are refused and the id must match the URL" time="0.001701" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="requests are logged without tokens, bodies or keys" time="0.000969" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="static requests fall through to ASSETS; unknown API routes 404" time="0.000887" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: a leftover template placeholder in AI_MODEL reports as unconfigured, not healthy" time="0.000965" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: Workers AI binding needs no key or base URL" time="0.001081" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="AI: upstream 402 is reported as a credit problem, and upstream bodies never leak" time="0.002066" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="status: exposes the live build id when version metadata is bound, and nothing when it is not" time="0.000639" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<testcase name="CORS: a Pages subpath origin is allowed only when named, and wildcard opt-in works" time="0.000968" classname="test" file="/home/ubuntu/.freecode-workspace/project/worker.test.js"/>
+	<!-- tests 80 -->
+	<!-- suites 0 -->
+	<!-- pass 80 -->
+	<!-- fail 0 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 0 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 551.459637 -->
+</testsuites>
