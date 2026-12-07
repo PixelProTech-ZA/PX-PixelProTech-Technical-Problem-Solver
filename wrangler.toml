@@ -13,9 +13,9 @@ run_worker_first = ["/api/*"]
 
 # Non-secret settings. Safe to commit.
 [vars]
-AI_PROVIDER = "anthropic"        # or "anthropic"
-AI_BASE_URL = "https://api.anthropic.com"                         # e.g. https://api.openai.com/v1 or https://api.anthropic.com
-AI_MODEL = "claude-haiku-5-5"                            # the model name your provider documents
+AI_PROVIDER = "openai-compatible"        # or "anthropic"
+AI_BASE_URL = "https://openrouter.ai/api/v1"                         # e.g. https://api.openai.com/v1 or https://api.anthropic.com
+AI_MODEL = "anthropic/claude-haiku-4.5"                            # the model name your provider documents
 AI_MAX_TOKENS = "600"
 AI_RATE_PER_MIN = "10"
 ALLOWED_ORIGIN = ""                      # only if the app is served from a different origin than the Worker
