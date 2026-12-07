@@ -5,3 +5,7 @@ node_modules
 artifacts
 test-results
 junit.xml
+*.zip
+pages-flat.patch
+pages-fix.patch
+pages-and-ai-fix.patch
