@@ -14,3 +14,6 @@ node_modules
 .gitignore
 .assetsignore
 README.md
+junit.xml
+pages-and-ai-fix.patch
+pages-flat.patch
