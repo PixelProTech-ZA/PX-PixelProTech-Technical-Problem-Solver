@@ -1,0 +1,74 @@
+From 4355e8aba86b8484e8372b4e0ae2a956a6fc6e74 Mon Sep 17 00:00:00 2001
+From: ONYX <dev@pixelprotech.local>
+Date: Mon, 7 Dec 2026 19:25:56 +0000
+Subject: [PATCH] preflight: refuse instruction text left in AI_MODEL
+ (PUT-THE-MODEL-ID-HERE reached production)
+
+---
+ preflight.test.js |  8 ++++++++
+ worker.js         |  5 ++++-
+ worker.test.js    | 13 ++++++++++++-
+ 3 files changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/preflight.test.js b/preflight.test.js
+index 661cb53..eaacc96 100644
+--- a/preflight.test.js
++++ b/preflight.test.js
+@@ -104,3 +104,11 @@ test('preflight (offline, as run by npm run deploy): a vendor provider is deploy
+   assert.equal(noBase.ok, false);
+   assert.ok(noBase.errors.some((e) => /AI_BASE_URL/.test(e)));
+ });
++
++test('preflight: the exact placeholder that reached production on 2026-12-07 is refused', () => {
++  const cfg = { name: 'x', main: 'worker.js', kv_namespaces: [{ binding: 'RECORDS', id: 'abc123def456' }], version_metadata: { binding: 'V' },
++    vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai', AI_MODEL: 'PUT-THE-MODEL-ID-HERE', AI_REASONING_EFFORT: 'low' } };
++  const r = validateConfig(cfg, { dir: '.', offline: true });
++  assert.equal(r.ok, false);
++  assert.ok(r.errors.some((e) => /placeholder/.test(e)), JSON.stringify(r.errors));
++});
+diff --git a/worker.js b/worker.js
+index 4fa8311..d1e3510 100644
+--- a/worker.js
++++ b/worker.js
+@@ -114,7 +114,10 @@ function withHeaders(response, headers) {
+ // Values copied from a config template that were never replaced. A deployment with one of these
+ // must report itself unconfigured rather than looking healthy and failing on the first request.
+ const PLACEHOLDER_MODEL = /^(MODEL_ID|MODEL|YOUR_MODEL|YOUR_MODEL_ID|CHANGE_ME|TODO)$/i;
+-export const modelIsPlaceholder = (m) => !m || PLACEHOLDER_MODEL.test(String(m).trim());
++// Also catches instructions pasted in as the value ("PUT-THE-MODEL-ID-HERE", "<model id>", "your model", "gemini-EXAMPLE").
++// Real model ids never contain spaces, angle brackets, or these words as a whole word.
++const PLACEHOLDER_WORDS = /[<>\s]|(^|[^a-z0-9])(put|your|replace|change|example|placeholder|here|todo)([^a-z0-9]|$)/i;
++export const modelIsPlaceholder = (m) => { const v = String(m == null ? '' : m).trim(); return !v || PLACEHOLDER_MODEL.test(v) || PLACEHOLDER_WORDS.test(v); };
+ 
+ export function aiConfig(env) {
+   const provider = env.AI_PROVIDER || '';
+diff --git a/worker.test.js b/worker.test.js
+index 856828f..11803e2 100644
+--- a/worker.test.js
++++ b/worker.test.js
+@@ -1,6 +1,6 @@
+ import { test, beforeEach } from 'node:test';
+ import assert from 'node:assert/strict';
+-import worker, { handleApi, resetRateLimits, normalizeAIContext, buildPrompt, aiConfig, SYSTEM_PROMPT } from './worker.js';
++import worker, { handleApi, resetRateLimits, normalizeAIContext, buildPrompt, aiConfig, modelIsPlaceholder, SYSTEM_PROMPT } from './worker.js';
+ 
+ const TOKEN = 'test-token-0123456789abcdef';
+ const AI_ENV = { ACCESS_TOKEN: TOKEN, AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://ai.example.test/v1', AI_MODEL: 'test-model', AI_API_KEY: 'sk-SECRET-KEY-VALUE' };
+@@ -289,3 +289,14 @@ test('AI: reasoning_effort is omitted when unset or unrecognised, so other provi
+     assert.equal('reasoning_effort' in cap.body, false, `effort=${effort}`);
+   }
+ });
++
++test('AI: instruction text pasted into AI_MODEL is a placeholder; real model ids are not', () => {
++  for (const bad of ['PUT-THE-MODEL-ID-HERE', '<model id>', 'your model', 'gemini-EXAMPLE-flash', 'replace_me', 'TODO', 'MODEL_ID', '', '   ']) {
++    assert.equal(modelIsPlaceholder(bad), true, `should refuse: "${bad}"`);
++    assert.equal(aiConfig({ ...AI_ENV, AI_MODEL: bad }).configured, false, `unconfigured: "${bad}"`);
++  }
++  for (const good of ['gemini-2.5-flash', 'gpt-4o-mini', 'claude-sonnet-4-5', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', 'mistral-small-latest', 'llama-3.3-70b-versatile']) {
++    assert.equal(modelIsPlaceholder(good), false, `should accept: ${good}`);
++    assert.equal(aiConfig({ ...AI_ENV, AI_MODEL: good }).configured, true, `configured: ${good}`);
++  }
++});
+-- 
+2.43.0
+
