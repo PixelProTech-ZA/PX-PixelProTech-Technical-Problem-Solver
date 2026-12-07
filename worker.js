@@ -114,7 +114,10 @@ function withHeaders(response, headers) {
 // Values copied from a config template that were never replaced. A deployment with one of these
 // must report itself unconfigured rather than looking healthy and failing on the first request.
 const PLACEHOLDER_MODEL = /^(MODEL_ID|MODEL|YOUR_MODEL|YOUR_MODEL_ID|CHANGE_ME|TODO)$/i;
-export const modelIsPlaceholder = (m) => !m || PLACEHOLDER_MODEL.test(String(m).trim());
+// Also catches instructions pasted in as the value ("PUT-THE-MODEL-ID-HERE", "<model id>", "your model", "gemini-EXAMPLE").
+// Real model ids never contain spaces, angle brackets, or these words as a whole word.
+const PLACEHOLDER_WORDS = /[<>\s]|(^|[^a-z0-9])(put|your|replace|change|example|placeholder|here|todo)([^a-z0-9]|$)/i;
+export const modelIsPlaceholder = (m) => { const v = String(m == null ? '' : m).trim(); return !v || PLACEHOLDER_MODEL.test(v) || PLACEHOLDER_WORDS.test(v); };
 
 export function aiConfig(env) {
   const provider = env.AI_PROVIDER || '';

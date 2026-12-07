@@ -104,3 +104,11 @@ test('preflight (offline, as run by npm run deploy): a vendor provider is deploy
   assert.equal(noBase.ok, false);
   assert.ok(noBase.errors.some((e) => /AI_BASE_URL/.test(e)));
 });
+
+test('preflight: the exact placeholder that reached production on 2026-12-07 is refused', () => {
+  const cfg = { name: 'x', main: 'worker.js', kv_namespaces: [{ binding: 'RECORDS', id: 'abc123def456' }], version_metadata: { binding: 'V' },
+    vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai', AI_MODEL: 'PUT-THE-MODEL-ID-HERE', AI_REASONING_EFFORT: 'low' } };
+  const r = validateConfig(cfg, { dir: '.', offline: true });
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => /placeholder/.test(e)), JSON.stringify(r.errors));
+});

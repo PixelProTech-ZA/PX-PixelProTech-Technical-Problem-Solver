@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { handleApi, resetRateLimits, normalizeAIContext, buildPrompt, aiConfig, SYSTEM_PROMPT } from './worker.js';
+import worker, { handleApi, resetRateLimits, normalizeAIContext, buildPrompt, aiConfig, modelIsPlaceholder, SYSTEM_PROMPT } from './worker.js';
 
 const TOKEN = 'test-token-0123456789abcdef';
 const AI_ENV = { ACCESS_TOKEN: TOKEN, AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://ai.example.test/v1', AI_MODEL: 'test-model', AI_API_KEY: 'sk-SECRET-KEY-VALUE' };
@@ -287,5 +287,16 @@ test('AI: reasoning_effort is omitted when unset or unrecognised, so other provi
     const r = await call({ ...AI_ENV, AI_REASONING_EFFORT: effort }, '/api/ai/assist', { method: 'POST', body: ctx(), fetchImpl: okFetch(cap) });
     assert.equal(r.status, 200);
     assert.equal('reasoning_effort' in cap.body, false, `effort=${effort}`);
+  }
+});
+
+test('AI: instruction text pasted into AI_MODEL is a placeholder; real model ids are not', () => {
+  for (const bad of ['PUT-THE-MODEL-ID-HERE', '<model id>', 'your model', 'gemini-EXAMPLE-flash', 'replace_me', 'TODO', 'MODEL_ID', '', '   ']) {
+    assert.equal(modelIsPlaceholder(bad), true, `should refuse: "${bad}"`);
+    assert.equal(aiConfig({ ...AI_ENV, AI_MODEL: bad }).configured, false, `unconfigured: "${bad}"`);
+  }
+  for (const good of ['gemini-2.5-flash', 'gpt-4o-mini', 'claude-sonnet-4-5', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', 'mistral-small-latest', 'llama-3.3-70b-versatile']) {
+    assert.equal(modelIsPlaceholder(good), false, `should accept: ${good}`);
+    assert.equal(aiConfig({ ...AI_ENV, AI_MODEL: good }).configured, true, `configured: ${good}`);
   }
 });
