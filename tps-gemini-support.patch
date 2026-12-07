@@ -1,0 +1,220 @@
+From 6cb176c19f1d37b59e24780b14049c67be552604 Mon Sep 17 00:00:00 2001
+From: ONYX <dev@pixelprotech.local>
+Date: Mon, 7 Dec 2026 19:19:33 +0000
+Subject: [PATCH] Gemini support: reasoning_effort for OpenAI-compatible
+ providers, Settings clarifies token vs AI key, fix preflight refusing every
+ vendor provider, Gemini config block + tests
+
+---
+ app.js            |  2 +-
+ preflight.js      | 16 ++++++++++++----
+ preflight.test.js | 25 +++++++++++++++++++++++++
+ service-worker.js |  2 +-
+ worker.js         | 17 +++++++++++++----
+ worker.test.js    | 20 ++++++++++++++++++++
+ wrangler.toml     |  9 +++++++++
+ 7 files changed, 81 insertions(+), 10 deletions(-)
+
+diff --git a/app.js b/app.js
+index 5039b44..61233ed 100644
+--- a/app.js
++++ b/app.js
+@@ -550,7 +550,7 @@ function viewSettings() {
+     h('div', { class: 'eyebrow' }, '// Settings'), h('h1', {}, 'Settings'), h('hr', { class: 'rule' }),
+     info.conflicts.length ? h('div', { class: 'card', style: 'border-color:#5a2430' }, h('h2', {}, 'Sync conflicts'), h('p', { class: 'small muted' }, 'These records changed on this device and on another. Nothing has been overwritten. Choose what to keep.'), info.conflicts.map(conflictRow)) : null,
+     h('div', { class: 'card' }, h('h2', {}, 'Sync and AI access'),
+-      h('p', { class: 'small muted' }, 'Cases are always saved on this device first and work offline. To sync between devices or use AI assistance, enter the access token set on your deployment. The token is kept in this browser only.'),
++      h('p', { class: 'small muted' }, 'Cases are always saved on this device first and work offline. To sync between devices or use AI assistance, enter the access token set on your deployment. The token is kept in this browser only. This is NOT your AI key: a Gemini, OpenAI or Anthropic key is never typed here. It is stored on the server as the AI_API_KEY secret (npx wrangler secret put AI_API_KEY).'),
+       field('Access token', tokenIn), h('label', { class: 'check' }, rem, 'Remember on this device (stored in this browser)'),
+       h('div', { class: 'row' },
+         h('button', { class: 'btn primary', onclick: async () => { saveToken(tokenIn.value.trim(), rem.checked); await checkStatus(); await runSync(); render(); } }, 'Save and sync now'),
+diff --git a/preflight.js b/preflight.js
+index 096e775..ec2d96e 100644
+--- a/preflight.js
++++ b/preflight.js
+@@ -9,7 +9,7 @@
+ import { readFileSync, existsSync, statSync } from 'node:fs';
+ import { fileURLToPath } from 'node:url';
+ import { dirname, join, resolve } from 'node:path';
+-import { aiConfig, PROVIDERS } from './worker.js';
++import { aiConfig, PROVIDERS, REASONING_EFFORTS, reasoningEffort } from './worker.js';
+ 
+ const QUOTED = /^"(.*)"$|^'(.*)'$/;
+ 
+@@ -56,7 +56,7 @@ const PLACEHOLDER_KV = /^(|id|your[-_ ]?id|replace[-_ ]?me|todo|change[-_ ]?me|<
+  * Validates a parsed wrangler config against the runtime it will actually get.
+  * `env` mirrors what Cloudflare will inject: [vars] plus which bindings exist.
+  */
+-export function validateConfig(cfg, { dir = '.', haveKey = false } = {}) {
++export function validateConfig(cfg, { dir = '.', haveKey = false, offline = false } = {}) {
+   const errors = [];
+   const warnings = [];
+   const vars = cfg.vars || {};
+@@ -78,7 +78,9 @@ export function validateConfig(cfg, { dir = '.', haveKey = false } = {}) {
+   // Simulate the deploy-time environment so the same rules that gate requests also gate the deploy.
+   const env = { ...vars };
+   if (bindingName) env.AI = { present: true };
+-  if (haveKey) env.AI_API_KEY = 'present';
++  // Secrets never live in wrangler.toml, so an offline run cannot see AI_API_KEY. `offline` assumes it will be set
++  // (the warning below still tells the owner to confirm it); without this, every non-Workers-AI provider was refused.
++  if (haveKey || offline) env.AI_API_KEY = 'present';
+ 
+   const provider = vars.AI_PROVIDER;
+   if (provider && !Object.hasOwn(PROVIDERS, provider)) {
+@@ -106,6 +108,12 @@ export function validateConfig(cfg, { dir = '.', haveKey = false } = {}) {
+   if (provider && provider !== 'workers-ai' && String(vars.AI_MODEL ?? '').startsWith('@cf/')) {
+     errors.push(`AI_MODEL "${vars.AI_MODEL}" is a Workers AI id but AI_PROVIDER is "${provider}"`);
+   }
++  if (vars.AI_REASONING_EFFORT && !reasoningEffort(vars.AI_REASONING_EFFORT)) {
++    errors.push(`AI_REASONING_EFFORT "${vars.AI_REASONING_EFFORT}" is not recognised (use: ${REASONING_EFFORTS.join(', ')})`);
++  }
++  if (/generativelanguage\.googleapis\.com/i.test(String(vars.AI_BASE_URL || '')) && !vars.AI_REASONING_EFFORT) {
++    warnings.push('Gemini detected with no AI_REASONING_EFFORT: Gemini thinking tokens count against AI_MAX_TOKENS and can leave the reply empty. Set AI_REASONING_EFFORT = "low" (or "minimal").');
++  }
+   if (provider && !cfgState.baseOk) errors.push(`AI_BASE_URL must be https: "${vars.AI_BASE_URL ?? ''}"`);
+   if (provider && cfgState.missing.length) {
+     errors.push(`AI is declared but incomplete; missing: ${cfgState.missing.join(', ')}`);
+@@ -130,7 +138,7 @@ function main() {
+   const dir = dirname(fileURLToPath(import.meta.url));
+   const file = join(dir, 'wrangler.toml');
+   if (!existsSync(file)) { console.error('preflight: wrangler.toml not found'); process.exit(1); }
+-  const { ok, errors, warnings } = validateConfig(parseToml(readFileSync(file, 'utf8')), { dir });
++  const { ok, errors, warnings } = validateConfig(parseToml(readFileSync(file, 'utf8')), { dir, offline: true });
+   for (const w of warnings) console.warn(`WARN  ${w}`);
+   for (const e of errors) console.error(`FAIL  ${e}`);
+   if (!ok) {
+diff --git a/preflight.test.js b/preflight.test.js
+index 309e5a3..661cb53 100644
+--- a/preflight.test.js
++++ b/preflight.test.js
+@@ -79,3 +79,28 @@ test('preflight: a model id from the wrong provider catalogue is refused', () =>
+   const alsoWrong = validateConfig(base({ vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://x.test/v1', AI_MODEL: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' } }), { haveKey: true });
+   assert.equal(alsoWrong.ok, false);
+ });
++
++test('preflight: refuses an unrecognised AI_REASONING_EFFORT and warns about Gemini without one', () => {
++  const base = { name: 'x', main: 'worker.js', kv_namespaces: [{ binding: 'RECORDS', id: 'abc123def456' }], version_metadata: { binding: 'V' } };
++  const bad = validateConfig({ ...base, vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://api.example.test/v1', AI_MODEL: 'm1', AI_REASONING_EFFORT: 'turbo' } }, { haveKey: true, dir: '.' });
++  assert.equal(bad.ok, false);
++  assert.ok(bad.errors.some((e) => /AI_REASONING_EFFORT/.test(e)));
++  const g = validateConfig({ ...base, vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai', AI_MODEL: 'gemini-x' } }, { haveKey: true, dir: '.' });
++  assert.equal(g.ok, true, JSON.stringify(g.errors));
++  assert.ok(g.warnings.some((w) => /Gemini/.test(w)));
++  const good = validateConfig({ ...base, vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai', AI_MODEL: 'gemini-x', AI_REASONING_EFFORT: 'low' } }, { haveKey: true, dir: '.' });
++  assert.equal(good.ok, true);
++  assert.equal(good.warnings.some((w) => /Gemini/.test(w)), false);
++});
++
++test('preflight (offline, as run by npm run deploy): a vendor provider is deployable; the secret is only a warning', () => {
++  const cfg = { name: 'x', main: 'worker.js', kv_namespaces: [{ binding: 'RECORDS', id: 'abc123def456' }], version_metadata: { binding: 'V' },
++    vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai', AI_MODEL: 'gemini-x', AI_REASONING_EFFORT: 'low' } };
++  const offline = validateConfig(cfg, { dir: '.', offline: true });
++  assert.equal(offline.ok, true, JSON.stringify(offline.errors));
++  assert.ok(offline.warnings.some((w) => /AI_API_KEY is a secret/.test(w)));
++  // Still refuses a vendor config that is genuinely incomplete.
++  const noBase = validateConfig({ ...cfg, vars: { ...cfg.vars, AI_BASE_URL: '' } }, { dir: '.', offline: true });
++  assert.equal(noBase.ok, false);
++  assert.ok(noBase.errors.some((e) => /AI_BASE_URL/.test(e)));
++});
+diff --git a/service-worker.js b/service-worker.js
+index 756ecfb..100d0f2 100644
+--- a/service-worker.js
++++ b/service-worker.js
+@@ -2,7 +2,7 @@
+ // between the STAMP markers with the shipped file list and a content hash, which is the cache version.
+ 
+ /* STAMP:BEGIN */
+-const CACHE_VERSION = 'dee859a54550';
++const CACHE_VERSION = 'a740eb7e8860';
+ const PRECACHE = [
+   "index.html",
+   "styles.css",
+diff --git a/worker.js b/worker.js
+index 089b396..4fa8311 100644
+--- a/worker.js
++++ b/worker.js
+@@ -247,12 +247,21 @@ async function postJson(url, headers, body, fetchImpl) {
+ 
+ const trimBase = (s) => String(s).replace(/\/+$/, '');
+ 
++// Optional `reasoning_effort` for OpenAI-compatible providers that think before answering (Gemini does).
++// Thinking tokens count against max_tokens, so a thinking model with a small budget can return no text at all.
++// Only sent when AI_REASONING_EFFORT is set to a recognised value; anything else is ignored here and refused by preflight.
++export const REASONING_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high'];
++export const reasoningEffort = (v) => { const e = String(v || '').trim().toLowerCase(); return REASONING_EFFORTS.includes(e) ? e : ''; };
++
+ export const PROVIDERS = {
+-  'openai-compatible': async ({ base, model, key, system, user, maxTokens }, fetchImpl) => {
+-    const data = await postJson(`${trimBase(base)}/chat/completions`, { authorization: `Bearer ${key}` }, {
++  'openai-compatible': async ({ base, model, key, system, user, maxTokens, effort }, fetchImpl) => {
++    const body = {
+       model, temperature: 0.2, max_tokens: maxTokens,
+       messages: [{ role: 'system', content: system }, { role: 'user', content: user }]
+-    }, fetchImpl);
++    };
++    const re = reasoningEffort(effort);
++    if (re) body.reasoning_effort = re;
++    const data = await postJson(`${trimBase(base)}/chat/completions`, { authorization: `Bearer ${key}` }, body, fetchImpl);
+     return data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+   },
+   anthropic: async ({ base, model, key, system, user, maxTokens }, fetchImpl) => {
+@@ -309,7 +318,7 @@ async function handleAI(request, env, requestId, fetchImpl) {
+   const maxTokens = Math.min(Math.max(parseInt(env.AI_MAX_TOKENS || '600', 10) || 600, 100), 1200);
+   let text;
+   try {
+-    text = await PROVIDERS[env.AI_PROVIDER]({ base: env.AI_BASE_URL, model: env.AI_MODEL, key: env.AI_API_KEY, ai: env.AI, system, user, maxTokens }, fetchImpl);
++    text = await PROVIDERS[env.AI_PROVIDER]({ base: env.AI_BASE_URL, model: env.AI_MODEL, key: env.AI_API_KEY, ai: env.AI, system, user, maxTokens, effort: env.AI_REASONING_EFFORT }, fetchImpl);
+   } catch (e) {
+     if (e instanceof ProviderError) return fail(e.status, e.code, e.message, e.extra);
+     return fail(502, 'provider-error', 'The AI provider call failed.');
+diff --git a/worker.test.js b/worker.test.js
+index db8d4c5..856828f 100644
+--- a/worker.test.js
++++ b/worker.test.js
+@@ -269,3 +269,23 @@ test('CORS: a Pages subpath origin is allowed only when named, and wildcard opt-
+   assert.equal(wild.status, 200);
+   assert.equal(wild.headers.get('access-control-allow-origin'), '*');
+ });
++
++test('AI: Gemini via the OpenAI-compatible adapter: trailing slash trimmed, Bearer key, reasoning_effort only when valid', async () => {
++  const gemini = { ...AI_ENV, AI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai/', AI_MODEL: 'gemini-test', AI_REASONING_EFFORT: 'low' };
++  const cap = {};
++  const r = await call(gemini, '/api/ai/assist', { method: 'POST', body: ctx(), fetchImpl: okFetch(cap) });
++  assert.equal(r.status, 200);
++  assert.equal(cap.url, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
++  assert.equal(cap.init.headers.authorization, 'Bearer sk-SECRET-KEY-VALUE');
++  assert.equal(cap.body.reasoning_effort, 'low');
++  assert.equal(cap.body.model, 'gemini-test');
++});
++
++test('AI: reasoning_effort is omitted when unset or unrecognised, so other providers are unaffected', async () => {
++  for (const effort of [undefined, '', 'turbo']) {
++    const cap = {};
++    const r = await call({ ...AI_ENV, AI_REASONING_EFFORT: effort }, '/api/ai/assist', { method: 'POST', body: ctx(), fetchImpl: okFetch(cap) });
++    assert.equal(r.status, 200);
++    assert.equal('reasoning_effort' in cap.body, false, `effort=${effort}`);
++  }
++});
+diff --git a/wrangler.toml b/wrangler.toml
+index 6a3174e..4d86683 100644
+--- a/wrangler.toml
++++ b/wrangler.toml
+@@ -31,6 +31,15 @@ AI_BASE_URL = ""
+ # Exactly as the provider documents it. "workers-ai" takes an @cf/ id.
+ AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+ AI_MAX_TOKENS = "600"
++# Optional, for providers that think before answering. Gemini needs this (thinking tokens use up AI_MAX_TOKENS).
++# AI_REASONING_EFFORT = "low"
++
++# --- To use GEMINI instead of Workers AI, replace the three AI_ lines above with these (keep the quotes): ---
++# AI_PROVIDER = "openai-compatible"
++# AI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
++# AI_MODEL = "<exact model id from Google AI Studio / the models list, e.g. a gemini-...-flash id>"
++# AI_REASONING_EFFORT = "low"
++# then: npx wrangler secret put AI_API_KEY   (paste the Gemini key at the prompt, never into a file)
+ AI_RATE_PER_MIN = "10"
+ # Comma-separated origins allowed to call this Worker from another site. Needed for the GitHub Pages copy:
+ # ALLOWED_ORIGIN = "https://pixelprotech-za.github.io"
+-- 
+2.43.0
+
