@@ -79,3 +79,28 @@ test('preflight: a model id from the wrong provider catalogue is refused', () =>
   const alsoWrong = validateConfig(base({ vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://x.test/v1', AI_MODEL: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' } }), { haveKey: true });
   assert.equal(alsoWrong.ok, false);
 });
+
+test('preflight: refuses an unrecognised AI_REASONING_EFFORT and warns about Gemini without one', () => {
+  const base = { name: 'x', main: 'worker.js', kv_namespaces: [{ binding: 'RECORDS', id: 'abc123def456' }], version_metadata: { binding: 'V' } };
+  const bad = validateConfig({ ...base, vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://api.example.test/v1', AI_MODEL: 'm1', AI_REASONING_EFFORT: 'turbo' } }, { haveKey: true, dir: '.' });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.some((e) => /AI_REASONING_EFFORT/.test(e)));
+  const g = validateConfig({ ...base, vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai', AI_MODEL: 'gemini-x' } }, { haveKey: true, dir: '.' });
+  assert.equal(g.ok, true, JSON.stringify(g.errors));
+  assert.ok(g.warnings.some((w) => /Gemini/.test(w)));
+  const good = validateConfig({ ...base, vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai', AI_MODEL: 'gemini-x', AI_REASONING_EFFORT: 'low' } }, { haveKey: true, dir: '.' });
+  assert.equal(good.ok, true);
+  assert.equal(good.warnings.some((w) => /Gemini/.test(w)), false);
+});
+
+test('preflight (offline, as run by npm run deploy): a vendor provider is deployable; the secret is only a warning', () => {
+  const cfg = { name: 'x', main: 'worker.js', kv_namespaces: [{ binding: 'RECORDS', id: 'abc123def456' }], version_metadata: { binding: 'V' },
+    vars: { AI_PROVIDER: 'openai-compatible', AI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai', AI_MODEL: 'gemini-x', AI_REASONING_EFFORT: 'low' } };
+  const offline = validateConfig(cfg, { dir: '.', offline: true });
+  assert.equal(offline.ok, true, JSON.stringify(offline.errors));
+  assert.ok(offline.warnings.some((w) => /AI_API_KEY is a secret/.test(w)));
+  // Still refuses a vendor config that is genuinely incomplete.
+  const noBase = validateConfig({ ...cfg, vars: { ...cfg.vars, AI_BASE_URL: '' } }, { dir: '.', offline: true });
+  assert.equal(noBase.ok, false);
+  assert.ok(noBase.errors.some((e) => /AI_BASE_URL/.test(e)));
+});

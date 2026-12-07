@@ -9,7 +9,7 @@
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { aiConfig, PROVIDERS } from './worker.js';
+import { aiConfig, PROVIDERS, REASONING_EFFORTS, reasoningEffort } from './worker.js';
 
 const QUOTED = /^"(.*)"$|^'(.*)'$/;
 
@@ -56,7 +56,7 @@ const PLACEHOLDER_KV = /^(|id|your[-_ ]?id|replace[-_ ]?me|todo|change[-_ ]?me|<
  * Validates a parsed wrangler config against the runtime it will actually get.
  * `env` mirrors what Cloudflare will inject: [vars] plus which bindings exist.
  */
-export function validateConfig(cfg, { dir = '.', haveKey = false } = {}) {
+export function validateConfig(cfg, { dir = '.', haveKey = false, offline = false } = {}) {
   const errors = [];
   const warnings = [];
   const vars = cfg.vars || {};
@@ -78,7 +78,9 @@ export function validateConfig(cfg, { dir = '.', haveKey = false } = {}) {
   // Simulate the deploy-time environment so the same rules that gate requests also gate the deploy.
   const env = { ...vars };
   if (bindingName) env.AI = { present: true };
-  if (haveKey) env.AI_API_KEY = 'present';
+  // Secrets never live in wrangler.toml, so an offline run cannot see AI_API_KEY. `offline` assumes it will be set
+  // (the warning below still tells the owner to confirm it); without this, every non-Workers-AI provider was refused.
+  if (haveKey || offline) env.AI_API_KEY = 'present';
 
   const provider = vars.AI_PROVIDER;
   if (provider && !Object.hasOwn(PROVIDERS, provider)) {
@@ -106,6 +108,12 @@ export function validateConfig(cfg, { dir = '.', haveKey = false } = {}) {
   if (provider && provider !== 'workers-ai' && String(vars.AI_MODEL ?? '').startsWith('@cf/')) {
     errors.push(`AI_MODEL "${vars.AI_MODEL}" is a Workers AI id but AI_PROVIDER is "${provider}"`);
   }
+  if (vars.AI_REASONING_EFFORT && !reasoningEffort(vars.AI_REASONING_EFFORT)) {
+    errors.push(`AI_REASONING_EFFORT "${vars.AI_REASONING_EFFORT}" is not recognised (use: ${REASONING_EFFORTS.join(', ')})`);
+  }
+  if (/generativelanguage\.googleapis\.com/i.test(String(vars.AI_BASE_URL || '')) && !vars.AI_REASONING_EFFORT) {
+    warnings.push('Gemini detected with no AI_REASONING_EFFORT: Gemini thinking tokens count against AI_MAX_TOKENS and can leave the reply empty. Set AI_REASONING_EFFORT = "low" (or "minimal").');
+  }
   if (provider && !cfgState.baseOk) errors.push(`AI_BASE_URL must be https: "${vars.AI_BASE_URL ?? ''}"`);
   if (provider && cfgState.missing.length) {
     errors.push(`AI is declared but incomplete; missing: ${cfgState.missing.join(', ')}`);
@@ -130,7 +138,7 @@ function main() {
   const dir = dirname(fileURLToPath(import.meta.url));
   const file = join(dir, 'wrangler.toml');
   if (!existsSync(file)) { console.error('preflight: wrangler.toml not found'); process.exit(1); }
-  const { ok, errors, warnings } = validateConfig(parseToml(readFileSync(file, 'utf8')), { dir });
+  const { ok, errors, warnings } = validateConfig(parseToml(readFileSync(file, 'utf8')), { dir, offline: true });
   for (const w of warnings) console.warn(`WARN  ${w}`);
   for (const e of errors) console.error(`FAIL  ${e}`);
   if (!ok) {

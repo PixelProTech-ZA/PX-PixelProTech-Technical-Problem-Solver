@@ -247,12 +247,21 @@ async function postJson(url, headers, body, fetchImpl) {
 
 const trimBase = (s) => String(s).replace(/\/+$/, '');
 
+// Optional `reasoning_effort` for OpenAI-compatible providers that think before answering (Gemini does).
+// Thinking tokens count against max_tokens, so a thinking model with a small budget can return no text at all.
+// Only sent when AI_REASONING_EFFORT is set to a recognised value; anything else is ignored here and refused by preflight.
+export const REASONING_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high'];
+export const reasoningEffort = (v) => { const e = String(v || '').trim().toLowerCase(); return REASONING_EFFORTS.includes(e) ? e : ''; };
+
 export const PROVIDERS = {
-  'openai-compatible': async ({ base, model, key, system, user, maxTokens }, fetchImpl) => {
-    const data = await postJson(`${trimBase(base)}/chat/completions`, { authorization: `Bearer ${key}` }, {
+  'openai-compatible': async ({ base, model, key, system, user, maxTokens, effort }, fetchImpl) => {
+    const body = {
       model, temperature: 0.2, max_tokens: maxTokens,
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }]
-    }, fetchImpl);
+    };
+    const re = reasoningEffort(effort);
+    if (re) body.reasoning_effort = re;
+    const data = await postJson(`${trimBase(base)}/chat/completions`, { authorization: `Bearer ${key}` }, body, fetchImpl);
     return data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
   },
   anthropic: async ({ base, model, key, system, user, maxTokens }, fetchImpl) => {
@@ -309,7 +318,7 @@ async function handleAI(request, env, requestId, fetchImpl) {
   const maxTokens = Math.min(Math.max(parseInt(env.AI_MAX_TOKENS || '600', 10) || 600, 100), 1200);
   let text;
   try {
-    text = await PROVIDERS[env.AI_PROVIDER]({ base: env.AI_BASE_URL, model: env.AI_MODEL, key: env.AI_API_KEY, ai: env.AI, system, user, maxTokens }, fetchImpl);
+    text = await PROVIDERS[env.AI_PROVIDER]({ base: env.AI_BASE_URL, model: env.AI_MODEL, key: env.AI_API_KEY, ai: env.AI, system, user, maxTokens, effort: env.AI_REASONING_EFFORT }, fetchImpl);
   } catch (e) {
     if (e instanceof ProviderError) return fail(e.status, e.code, e.message, e.extra);
     return fail(502, 'provider-error', 'The AI provider call failed.');

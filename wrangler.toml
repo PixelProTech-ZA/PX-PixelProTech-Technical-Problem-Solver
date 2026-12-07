@@ -31,6 +31,15 @@ AI_BASE_URL = ""
 # Exactly as the provider documents it. "workers-ai" takes an @cf/ id.
 AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 AI_MAX_TOKENS = "600"
+# Optional, for providers that think before answering. Gemini needs this (thinking tokens use up AI_MAX_TOKENS).
+# AI_REASONING_EFFORT = "low"
+
+# --- To use GEMINI instead of Workers AI, replace the three AI_ lines above with these (keep the quotes): ---
+# AI_PROVIDER = "openai-compatible"
+# AI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+# AI_MODEL = "<exact model id from Google AI Studio / the models list, e.g. a gemini-...-flash id>"
+# AI_REASONING_EFFORT = "low"
+# then: npx wrangler secret put AI_API_KEY   (paste the Gemini key at the prompt, never into a file)
 AI_RATE_PER_MIN = "10"
 # Comma-separated origins allowed to call this Worker from another site. Needed for the GitHub Pages copy:
 # ALLOWED_ORIGIN = "https://pixelprotech-za.github.io"

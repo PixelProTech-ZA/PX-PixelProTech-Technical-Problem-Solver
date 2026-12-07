@@ -269,3 +269,23 @@ test('CORS: a Pages subpath origin is allowed only when named, and wildcard opt-
   assert.equal(wild.status, 200);
   assert.equal(wild.headers.get('access-control-allow-origin'), '*');
 });
+
+test('AI: Gemini via the OpenAI-compatible adapter: trailing slash trimmed, Bearer key, reasoning_effort only when valid', async () => {
+  const gemini = { ...AI_ENV, AI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai/', AI_MODEL: 'gemini-test', AI_REASONING_EFFORT: 'low' };
+  const cap = {};
+  const r = await call(gemini, '/api/ai/assist', { method: 'POST', body: ctx(), fetchImpl: okFetch(cap) });
+  assert.equal(r.status, 200);
+  assert.equal(cap.url, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+  assert.equal(cap.init.headers.authorization, 'Bearer sk-SECRET-KEY-VALUE');
+  assert.equal(cap.body.reasoning_effort, 'low');
+  assert.equal(cap.body.model, 'gemini-test');
+});
+
+test('AI: reasoning_effort is omitted when unset or unrecognised, so other providers are unaffected', async () => {
+  for (const effort of [undefined, '', 'turbo']) {
+    const cap = {};
+    const r = await call({ ...AI_ENV, AI_REASONING_EFFORT: effort }, '/api/ai/assist', { method: 'POST', body: ctx(), fetchImpl: okFetch(cap) });
+    assert.equal(r.status, 200);
+    assert.equal('reasoning_effort' in cap.body, false, `effort=${effort}`);
+  }
+});

@@ -550,7 +550,7 @@ function viewSettings() {
     h('div', { class: 'eyebrow' }, '// Settings'), h('h1', {}, 'Settings'), h('hr', { class: 'rule' }),
     info.conflicts.length ? h('div', { class: 'card', style: 'border-color:#5a2430' }, h('h2', {}, 'Sync conflicts'), h('p', { class: 'small muted' }, 'These records changed on this device and on another. Nothing has been overwritten. Choose what to keep.'), info.conflicts.map(conflictRow)) : null,
     h('div', { class: 'card' }, h('h2', {}, 'Sync and AI access'),
-      h('p', { class: 'small muted' }, 'Cases are always saved on this device first and work offline. To sync between devices or use AI assistance, enter the access token set on your deployment. The token is kept in this browser only.'),
+      h('p', { class: 'small muted' }, 'Cases are always saved on this device first and work offline. To sync between devices or use AI assistance, enter the access token set on your deployment. The token is kept in this browser only. This is NOT your AI key: a Gemini, OpenAI or Anthropic key is never typed here. It is stored on the server as the AI_API_KEY secret (npx wrangler secret put AI_API_KEY).'),
       field('Access token', tokenIn), h('label', { class: 'check' }, rem, 'Remember on this device (stored in this browser)'),
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', onclick: async () => { saveToken(tokenIn.value.trim(), rem.checked); await checkStatus(); await runSync(); render(); } }, 'Save and sync now'),
