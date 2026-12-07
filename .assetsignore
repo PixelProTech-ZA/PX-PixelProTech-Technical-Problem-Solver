@@ -1,0 +1,16 @@
+worker.js
+*.test.js
+stamp.js
+check.js
+wrangler.toml
+package.json
+package-lock.json
+node_modules
+.wrangler
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+.gitignore
+.assetsignore
+README.md
