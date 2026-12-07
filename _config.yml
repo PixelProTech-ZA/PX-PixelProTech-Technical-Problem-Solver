@@ -1,0 +1,41 @@
+# GitHub Pages build config. Single flat file, no subfolders.
+#
+# The repository root is also the Cloudflare asset root (`assets.directory = "./"`), where .assetsignore
+# filters what gets published. GitHub Pages has no such filter, so this file is its equivalent: every path
+# not listed under `exclude` becomes a public URL. That is how worker.js, wrangler.toml, package.json and
+# the test files were downloadable from pixelprotech-za.github.io.
+#
+# Keep this list in step with .assetsignore. Jekyll `exclude` takes exact paths, not globs, so each
+# non-public file is named individually.
+
+title: PixelProTech Technical Problem Solver
+description: Structured field diagnostics with recorded evidence.
+
+exclude:
+  - worker.js
+  - wrangler.toml
+  - package.json
+  - package-lock.json
+  - bun.lock
+  - node_modules
+  - .wrangler
+  - .freecode
+  - .assetsignore
+  - .dev.vars
+  - .env
+  - agent.test.js
+  - caselib.test.js
+  - engine.test.js
+  - preflight.js
+  - preflight.test.js
+  - report.test.js
+  - sync.test.js
+  - worker.test.js
+  - stamp.js
+  - check.js
+  - AGENTS.md
+  - README.md
+  - junit.xml
+  - pages-fix.patch
+  - pages-and-ai-fix.patch
+  - pages-flat.patch

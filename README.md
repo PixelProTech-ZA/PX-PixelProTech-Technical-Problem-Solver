@@ -97,6 +97,49 @@ then `npm run stamp` so installed apps update.
 
 ## Static hosting on GitHub Pages
 
+The repository root is the Cloudflare asset root (`assets.directory = "./"`), where `.assetsignore` filters what
+is published. GitHub Pages has no such filter, so `_config.yml` is its flat-file equivalent: it names every path
+that must not become a public URL. Keep the two lists in step; `npm run check` enforces that no non-shipped root
+file is left out of `_config.yml`.
+
+A Pages copy is a different origin from the Worker, so two things are needed for sync and AI to work there:
+
+1. `index.html` declares the Worker origin in `<meta name="px-api-base" content="https://<worker>.workers.dev">`.
+   Empty means same origin, correct only when the Worker serves the app itself. With it empty on a subpath,
+   requests go to the hosting domain and 404; the app shows a banner saying so.
+2. `wrangler.toml` allows the origin: `ALLOWED_ORIGIN = "https://pixelprotech-za.github.io"`.
+
+Cases work offline from Pages without either. Sync and AI do not.
+
+Everything lives in this one folder: no subfolders, no CI workflow. Deploying the Worker is `npm run deploy`;
+publishing Pages is a push of the same files.
+
+### Security notes
+
+- One shared access token protects sync and AI. It is a single-team gate, not per-user accounts. Rotate it with
+  `wrangler secret put ACCESS_TOKEN`. Add Cloudflare Access or WAF rate-limiting rules in front for stronger control.
+- The built-in rate limit is per Worker isolate and best-effort. Use Cloudflare rate-limiting rules for hard limits.
+- The AI key lives only in the Worker. The client never sees it. Requests are redacted and size-limited server-side.
+- Logs contain request id, route, status and timing only. No tokens, bodies or case data.
+- KV is eventually consistent. Revision checks catch normal concurrent edits, but two writes at the same instant can
+  race. For heavy multi-user use, move records to a Durable Object or D1.
+
+## Changing diagnostic content
+
+Edit `rules.json`. Every path needs a version, source and review date. `npm test` validates the structure (unreachable
+checks, cycles, unknown references, missing confirmations for risky steps). Bump `library.version` and path versions,
+then `npm run stamp` so installed apps update.
+
+## Honest limits
+
+- Diagnostic rules and knowledge-base entries were authored by PixelProTech from standard practice and have not been
+  independently certified. Vendor entries should be verified against current vendor documentation.
+- The Pixel Diagnostic Engine(TM) is a documented internal workflow, not a certified or independently validated system.
+- Attachments are stored as name, type and size only. File contents are not saved or uploaded.
+- Not yet tested on real devices beyond headless Chromium. Test on your technicians' phones before rollout.
+
+## Static hosting on GitHub Pages
+
 Pages serves the files it is given; it has no equivalent of `.assetsignore`, and a whole-repo upload publishes
 `worker.js`, `wrangler.toml`, `package.json` and every test file. `.github/workflows/pages.yml` therefore copies an
 explicit list of the 15 browser files and runs `npm run verify` first. Add any new shipped file to that list.

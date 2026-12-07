@@ -80,13 +80,18 @@ check('no bare absolute /api fetch in client code', bareApiFetch.length === 0, b
 check('client routes API calls through one base', /const apiUrl = /.test(app) && /fetch\(apiUrl\(path\)/.test(app));
 check('index.html declares the API base', /<meta name="px-api-base"/.test(html));
 
-// 9. GitHub Pages has no .assetsignore, so the publish step must name its files explicitly.
-const wfPath = '.github/workflows/pages.yml';
-const wf = existsSync(join(dir, wfPath)) ? read(wfPath) : '';
-check('Pages publishes via an explicit file list, not the whole repo', /for f in \\/.test(wf) && /upload-pages-artifact/.test(wf));
-check('Pages build runs verify before publishing', /npm run verify/.test(wf));
-check('Pages refuses to publish server code or secrets', /grep -Eq/.test(wf) && /worker\\.js/.test(wf) && /dev\\.vars/.test(wf));
-check('Pages file list matches the shipped set', SHIPPED.every((f) => wf.includes(f)), SHIPPED.filter((f) => !wf.includes(f)).join(', '));
+// 9. GitHub Pages: the repo root is published too, and a Jekyll build honours _config.yml `exclude`.
+//    That file is the only flat-file mechanism that keeps server code off the public Pages URL.
+const jekyll = existsSync(join(dir, '_config.yml')) ? read('_config.yml') : '';
+check('Pages config exists and is a flat file', jekyll.length > 0);
+const excludes = jekyll.split(/\r?\n/).map((l) => l.replace(/^\s*-\s*/, '').trim()).filter((l) => l && !l.includes(':'));
+check('Pages excludes server code, config and tests', ['worker.js', 'wrangler.toml', 'package.json', 'worker.test.js', 'preflight.js', 'AGENTS.md', 'README.md'].every((f) => excludes.includes(f)), ['worker.js', 'wrangler.toml', 'package.json', 'worker.test.js', 'preflight.js', 'AGENTS.md', 'README.md'].filter((f) => !excludes.includes(f)).join(', '));
+check('Pages exclusions cover every non-shipped root file', (() => {
+  // service-worker.js is served but never precached, so it is not in SHIPPED. _config.yml is Jekyll's own.
+  const publicOk = new Set([...SHIPPED, 'service-worker.js', '_config.yml']);
+  const leaks = readdirSync(dir).filter((f) => !f.startsWith('.') && !publicOk.has(f) && statSync(join(dir, f)).isFile() && !excludes.includes(f));
+  return leaks.length === 0 ? true : leaks.join(', ');
+})(), 'a non-shipped file would be downloadable from Pages');
 
 let failed = 0;
 for (const r of results) { if (!r.ok) failed++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok || !r.detail ? '' : '  -> ' + r.detail}`); }
